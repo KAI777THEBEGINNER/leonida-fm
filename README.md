@@ -1,6 +1,6 @@
 # VC Radio
 
-**Offline-first native macOS 26 Liquid Glass player for GTA VI radio stations.**
+**Offline-first native macOS 26+ Liquid Glass player for GTA VI radio stations.**
 
 [Download Latest Release](https://github.com/KAI777THEBEGINNER/vc-radio/releases/latest) · [License (MIT)](LICENSE) · [简体中文说明](#中文说明)
 
@@ -9,7 +9,7 @@
 ## Highlights
 
 - **Pure Local & Offline-First**: Plays directly from local `.m4a` station archives and an offline JSON/image library using `AVPlayer` and `AVAudioEngine` — zero network requests at runtime.
-- **Native macOS 26 Liquid Glass UI**: Built for macOS 26 Tahoe with `.glassEffect`, `GlassEffectContainer`, smooth continuous top toolbar blur, soft bottom scroll-edge depth, floating bottom control capsule, and a single `< 600pt` responsive breakpoint synced with Hero title centering.
+- **Native macOS 26+ Liquid Glass UI**: Built for macOS 26+ Tahoe with `.glassEffect`, `GlassEffectContainer`, smooth continuous top toolbar blur, soft bottom scroll-edge depth, floating bottom control capsule, and a single `< 600pt` responsive breakpoint synced with Hero title centering.
 - **Shared Live-Radio Clock**: All 24 stations (22 music + 2 talk) advance on a shared broadcast clock modulo each station's playable duration with skip-range support and zero manual track scrubbing — tuning in feels like flipping through live FM broadcasts.
 - **Real-Time FM Static & Analog Grain**: Synthesizes stereo pink-noise FM tuning static on play and station switches, optional subtle/rich analog vinyl-style grain (`AVAudioSourceNode`), smooth cosine fade-out on pause (no static burst when pausing), and a frozen dark monochrome backdrop while paused.
 - **Bilingual UI (English / 简体中文)**: Supports `System`, `English`, and `简体中文` interface modes, including localized Chinese station names for all 24 stations and Pinyin A–Z sorting in Chinese alongside `Featured` (`主打-普通`) ordering and `All` / `Liked` filtering.
@@ -25,7 +25,7 @@
       <sub><strong>Compact Layout (&lt; 600pt) &amp; Tracklist Popover</strong> — centered hero, live-animated waveform indicator, and <code>Title - Artist</code> track rows.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/settings.png" alt="VC Radio native macOS 26 Settings window" />
+      <img src="docs/screenshots/settings.png" alt="VC Radio native macOS 26+ Settings window" />
       <br />
       <sub><strong>Native macOS Settings (<code>⌘,</code>)</strong> — language, hero title typography (Mr Dafoe / Pricedown), FM tuning static, analog grain, and local library folder.</sub>
     </td>
@@ -43,7 +43,7 @@
    xattr -cr "/Applications/VC Radio.app"
    ```
 
-**Requirements**: macOS 26.0 (Tahoe) or later, Apple Silicon (`arm64`).
+**Requirements**: macOS 26+ (Tahoe or later), Apple Silicon (`arm64`).
 
 ---
 
@@ -112,10 +112,10 @@ bash scripts/package_dmg.sh 1.0.0
 
 ## 简体中文说明
 
-**VC Radio** 是一款纯本地、离线优先的原生 macOS 26 Liquid Glass《GTA VI》电台播放器：
+**VC Radio** 是一款纯本地、离线优先的原生 macOS 26+ Liquid Glass《GTA VI》电台播放器：
 
 - **核心体验**：基于 `AVPlayer` 与 `AVAudioEngine` 离线播放本地 `.m4a` 电台档案，覆盖 24 个电台（22 个音乐台 + 2 个谈话台）；与实时广播时钟同步（支持 skip 片段跳过、不支持手动拖拽进度）；切台与开始播放自带调频白噪与可选模拟噪点，暂停时仅平滑淡出并冻结为暗色黑白背景。
-- **原生设计**：采用 macOS 26 原生 Liquid Glass 质感、连续高斯模糊顶栏与 `< 600pt` 单断点响应式布局；支持英文 / 简体中文界面、24 个电台中文译名、主打 / A–Z（含中文拼音）排序与收藏筛选；内置开源 **Mr Dafoe**（OFL 1.1）标题字体并支持自动识别本机 **Pricedown** 字体。
+- **原生设计**：采用 macOS 26+ 原生 Liquid Glass 质感、连续高斯模糊顶栏与 `< 600pt` 单断点响应式布局；支持英文 / 简体中文界面、24 个电台中文译名、主打 / A–Z（含中文拼音）排序与收藏筛选；内置开源 **Mr Dafoe**（OFL 1.1）标题字体并支持自动识别本机 **Pricedown** 字体。
 - **安装使用**：从 [GitHub Releases](https://github.com/KAI777THEBEGINNER/vc-radio/releases/latest) 下载 **`VC-Radio-1.0.0.dmg`**，将 **`VC Radio.app`** 拖入「应用程序」；如遇自签名拦截提示，在终端执行一次：
   ```bash
   xattr -cr "/Applications/VC Radio.app"
