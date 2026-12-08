@@ -1,0 +1,32 @@
+# macOS & Xcode
+.DS_Store
+*.xcuserstate
+*.xcuserdata/
+*.xcresult
+DerivedData/
+GTAVIRadio.xcodeproj/
+
+# Build & distribution artifacts (DMG goes to GitHub Releases)
+build/
+.build/
+.swiftpm/
+*.dmg
+
+# Personal offline audio library & copyrighted/third-party local archives (NOT redistributed)
+GTA VI 电台/
+*.m4a
+*.mp3
+*.wav
+电台索引.html
+
+# Local workspace agent notes & helper asset-prep scripts
+PROJECT_MAP.md
+CODEBASE.md
+scripts/trace_palm_assets.py
+scripts/generate_palm_backdrop.py
+
+# Never include proprietary desktop-only font binaries
+*[Pp]ricedown*.ttf
+*[Pp]ricedown*.otf
+*[Pp]ricedown*.woff*
+*[Pp]ricedown*.zip

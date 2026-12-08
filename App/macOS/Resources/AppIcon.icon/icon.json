@@ -1,0 +1,122 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.12596,0.21666,0.66768,1.00000",
+          "display-p3:0.76855,0.36469,0.56520,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.09195,0.15816,0.48741,1.00000",
+          "display-p3:0.56104,0.26622,0.41260,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "blend-mode-specializations" : [
+            {
+              "value" : "normal"
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "normal"
+            }
+          ],
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.86874,0.91482,0.87260,0.49000",
+              "display-p3:0.92029,0.96071,0.92368,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.8504959909539473,
+                "y" : 1.3142892424751977
+              },
+              "stop" : {
+                "x" : 0.5,
+                "y" : 0
+              }
+            }
+          },
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "radio-fill.svg",
+          "name" : "radio.fill",
+          "position" : {
+            "scale" : 1.06,
+            "translation-in-points" : [
+              0,
+              -11
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.45
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.2
+      }
+    },
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "solid" : "display-p3:0.15500,0.02800,0.28000,0.28000"
+          },
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "palm-top-right.svg",
+          "name" : "Palm Top Right",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "solid" : "display-p3:0.15500,0.02800,0.28000,0.28000"
+          },
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "palm-bottom-left.svg",
+          "name" : "Palm Bottom Left",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "name" : "Group",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}

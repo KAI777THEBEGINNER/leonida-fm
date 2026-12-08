@@ -1,0 +1,335 @@
+import Foundation
+
+public struct RadioStrings: Equatable, Sendable {
+    public let language: ResolvedLanguage
+
+    public init(language: ResolvedLanguage) {
+        self.language = language
+    }
+
+    public var isEnglish: Bool {
+        language == .en
+    }
+
+    // MARK: - Language Picker
+
+    public func languageOptionTitle(_ option: AppLanguage) -> String {
+        switch option {
+        case .system:
+            return isEnglish ? "System" : "跟随系统"
+        case .en:
+            return "English"
+        case .zhHans:
+            return "简体中文"
+        }
+    }
+
+    // MARK: - Tabs, Categories & Grain
+
+    public func tabTitle(_ tab: StationTab) -> String {
+        tab.displayName(in: language)
+    }
+
+    public func sectionTitle(for tab: StationTab) -> String {
+        switch (language, tab) {
+        case (.en, .all):
+            return "All Stations"
+        case (.en, .starred):
+            return "Liked"
+        case (.zhHans, .all):
+            return "全部电台"
+        case (.zhHans, .starred):
+            return "收藏电台"
+        }
+    }
+
+    public func categoryTitle(_ category: StationCategory) -> String {
+        switch (language, category) {
+        case (.en, .music):
+            return "Music Radio"
+        case (.en, .talk):
+            return "Talk Radio"
+        case (.zhHans, .music):
+            return "音乐电台"
+        case (.zhHans, .talk):
+            return "谈话电台"
+        }
+    }
+
+    public func grainLevelTitle(_ level: AnalogGrainLevel) -> String {
+        level.displayName(in: language)
+    }
+
+    public func heroFontStyleTitle(_ style: HeroFontStyle) -> String {
+        style.displayName(in: language)
+    }
+
+    public func sortOrderTitle(_ order: StationSortOrder) -> String {
+        order.displayName(in: language)
+    }
+
+    // MARK: - Station Names
+
+    private static let zhHansStationNames: [String: String] = [
+        "flash-fm": "闪电 FM",
+        "cocoteo-fm": "Cocoteo 电台",
+        "dirty-south-classics": "脏南经典",
+        "back-country-radio": "乡野电台",
+        "afrobank-fm": "非洲乐库 FM",
+        "the-chamber-106-6": "密室 106.6",
+        "vice-city-fm": "罪恶城 FM",
+        "v-rock": "V 摇滚",
+        "emotion-98-3": "情感 98.3",
+        "vcrr": "VCRR 电台",
+        "honey-fm": "蜜糖 FM",
+        "stockyard-fm": "货场 FM",
+        "worldwide-fm": "全球电台",
+        "circoloco-records-radio": "CircoLoco 唱片电台",
+        "kaleidoscope-fm": "万花筒 FM",
+        "radio-la-ola": "浪潮电台",
+        "radio-on-u": "On-U 电台",
+        "gloriana-blues-radio": "格洛丽亚娜蓝调电台",
+        "leonida-jazz-radio": "雷奥奈达爵士电台",
+        "symphony-fm": "交响乐 FM",
+        "the-vault-radio": "金库电台",
+        "the-sniper-of-la-perle": "拉佩尔狙击手",
+        "wktt": "WKTT 真相电台",
+        "the-wipe": "抹除电台",
+    ]
+
+    public static func localizedStationName(
+        id: String,
+        fallbackName: String,
+        in language: ResolvedLanguage
+    ) -> String {
+        switch language {
+        case .en:
+            return fallbackName
+        case .zhHans:
+            return zhHansStationNames[id] ?? fallbackName
+        }
+    }
+
+    public func stationName(for station: Station) -> String {
+        Self.localizedStationName(id: station.id, fallbackName: station.name, in: language)
+    }
+
+    // MARK: - Toolbar & Navigation
+
+    public var toolbarPickerLabel: String {
+        isEnglish ? "Stations" : "频道"
+    }
+
+    public var sortButtonTooltip: String {
+        isEnglish ? "Sort Stations" : "电台排序"
+    }
+
+    // MARK: - Hero & Playback
+
+    public var playCTA: String {
+        isEnglish ? "Play" : "立即播放"
+    }
+
+    public var pauseCTA: String {
+        isEnglish ? "Pause" : "暂停收听"
+    }
+
+    public var playShort: String {
+        isEnglish ? "Play" : "播放"
+    }
+
+    public var pauseShort: String {
+        isEnglish ? "Pause" : "暂停"
+    }
+
+    public var addToLiked: String {
+        isEnglish ? "Add to Liked" : "加入收藏"
+    }
+
+    public var removeFromLiked: String {
+        isEnglish ? "Remove from Liked" : "取消收藏"
+    }
+
+    public var tracklist: String {
+        isEnglish ? "Tracklist" : "节目单"
+    }
+
+    public var viewTracklist: String {
+        isEnglish ? "Tracklist" : "查看节目单"
+    }
+
+    public func trackCount(_ count: Int) -> String {
+        if isEnglish {
+            return count == 1 ? "1 track" : "\(count) tracks"
+        }
+        return "\(count) 项"
+    }
+
+    public var previousStation: String {
+        isEnglish ? "Previous Station" : "上一台"
+    }
+
+    public var nextStation: String {
+        isEnglish ? "Next Station" : "下一台"
+    }
+
+    public var previousStationTooltip: String {
+        isEnglish ? "Previous Station (⌘[)" : "上一台 (⌘[)"
+    }
+
+    public var nextStationTooltip: String {
+        isEnglish ? "Next Station (⌘])" : "下一台 (⌘])"
+    }
+
+    public var playSpaceTooltip: String {
+        isEnglish ? "Play (Space)" : "播放 (Space)"
+    }
+
+    public var pauseSpaceTooltip: String {
+        isEnglish ? "Pause (Space)" : "暂停 (Space)"
+    }
+
+    public var mute: String {
+        isEnglish ? "Mute" : "静音"
+    }
+
+    public var unmute: String {
+        isEnglish ? "Unmute" : "取消静音"
+    }
+
+    public var volumeTooltip: String {
+        isEnglish ? "Volume" : "音量"
+    }
+
+    public var noTracklistTitle: String {
+        isEnglish ? "No Tracklist" : "暂无节目单"
+    }
+
+    public var notPlayingTitle: String {
+        isEnglish ? "Not Playing" : "未收听电台"
+    }
+
+    public var notPlayingSubtitle: String {
+        isEnglish ? "Select a station to start listening" : "点击上方或网格中的电台开始收听"
+    }
+
+    // MARK: - Errors & Empty States
+
+    public func missingAudioLabel(fileName: String) -> String {
+        isEnglish ? "Missing audio file: \(fileName)" : "缺少音频文件：\(fileName)"
+    }
+
+    public func missingAudioNotice(stationName: String, fileName: String) -> String {
+        isEnglish
+            ? "Audio file not found for \"\(stationName)\": \(fileName)"
+            : "未找到「\(stationName)」音频文件：\(fileName)"
+    }
+
+    public var libraryNotLoadedTitle: String {
+        isEnglish ? "Library Not Loaded" : "未加载电台目录"
+    }
+
+    public var chooseLibraryFolderCTA: String {
+        isEnglish ? "Choose Radio Library Folder…" : "选择电台目录…"
+    }
+
+    public var emptyLikedTitle: String {
+        isEnglish ? "No Liked Stations" : "暂无收藏电台"
+    }
+
+    public var emptyLikedDescription: String {
+        isEnglish
+            ? "Hover a station cover and click the star, or press ⌘D to add the current station."
+            : "悬停电台封面点击右上角星标，或使用 ⌘D 收藏当前频道。"
+    }
+
+    public var emptyGenericTitle: String {
+        isEnglish ? "No Matching Stations" : "没有符合条件的电台"
+    }
+
+    public var emptyGenericDescription: String {
+        isEnglish
+            ? "Check your library folder in Settings."
+            : "请在设置中检查电台目录。"
+    }
+
+    public var showAllStations: String {
+        isEnglish ? "Show All Stations" : "查看全部电台"
+    }
+
+    // MARK: - Menu Bar & Settings
+
+    public var radioMenuTitle: String {
+        isEnglish ? "Radio" : "电台"
+    }
+
+    public var settingsGeneralSection: String {
+        isEnglish ? "General" : "通用"
+    }
+
+    public var settingsLanguageLabel: String {
+        isEnglish ? "Language" : "语言"
+    }
+
+    public var settingsAppearanceSection: String {
+        isEnglish ? "Appearance" : "外观"
+    }
+
+    public var settingsHeroFontLabel: String {
+        isEnglish ? "Title Style" : "标题风格"
+    }
+
+    public var settingsPricedownInstalled: String {
+        isEnglish ? "Pricedown detected on this Mac" : "已检测到本机 Pricedown 字体"
+    }
+
+    public var settingsPricedownMissing: String {
+        isEnglish
+            ? "Not bundled due to Pricedown's desktop-only license. Install it in Font Book, then click Re-check."
+            : "因桌面授权限制未随包内置，下载免费桌面版安装到字体册后点「重新检测」即可生效。"
+    }
+
+    public var settingsPricedownDownloadButton: String {
+        isEnglish ? "Download Pricedown…" : "下载 Pricedown…"
+    }
+
+    public var settingsPricedownRecheckButton: String {
+        isEnglish ? "Re-check" : "重新检测"
+    }
+
+    public var settingsAudioSection: String {
+        isEnglish ? "Audio" : "音频"
+    }
+
+    public var settingsTuningStatic: String {
+        isEnglish ? "Tuning Static" : "切台调频白噪"
+    }
+
+    public var settingsAnalogGrain: String {
+        isEnglish ? "Analog Grain" : "模拟噪点"
+    }
+
+    public var settingsLibrarySection: String {
+        isEnglish ? "Library" : "电台目录"
+    }
+
+    public var settingsLibraryFolderLabel: String {
+        isEnglish ? "Folder" : "当前目录"
+    }
+
+    public var settingsChooseFolderButton: String {
+        isEnglish ? "Choose Folder…" : "更换目录…"
+    }
+
+    // MARK: - NSOpenPanel
+
+    public var folderPickerPrompt: String {
+        isEnglish ? "Choose" : "选择"
+    }
+
+    public var folderPickerMessage: String {
+        isEnglish
+            ? "Choose the folder containing metadata/manifest.json and .m4a station audio files."
+            : "请选择包含 metadata/manifest.json 与 .m4a 音频文件的电台目录"
+    }
+}
