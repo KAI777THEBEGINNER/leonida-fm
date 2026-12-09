@@ -15,7 +15,7 @@ mkdir -p "$HOME" "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$DERIVED_DATA" "$PKG_CACH
 echo "Generating Xcode project with xcodegen..."
 xcodegen generate --spec "$ROOT_DIR/project.yml" --project "$ROOT_DIR"
 
-echo "Building VC Radio (Release)..."
+echo "Building Leonida FM (Release)..."
 xcodebuild \
   -project "$ROOT_DIR/GTAVIRadio.xcodeproj" \
   -scheme GTAVIRadio \
@@ -33,14 +33,14 @@ xcodebuild \
   OTHER_SWIFT_FLAGS="-disable-sandbox" \
   build
 
-BUILT_APP="$DERIVED_DATA/Build/Products/Release/VC Radio.app"
+BUILT_APP="$DERIVED_DATA/Build/Products/Release/Leonida FM.app"
 if [ ! -d "$BUILT_APP" ]; then
   echo "ERROR: Expected built app at $BUILT_APP" >&2
   exit 1
 fi
 
-rm -rf "$BUILD_DIR/GTAVIRadio.app" "$BUILD_DIR/VC Radio.app"
-ditto "$BUILT_APP" "$BUILD_DIR/VC Radio.app"
+rm -rf "$BUILD_DIR/GTAVIRadio.app" "$BUILD_DIR/VC Radio.app" "$BUILD_DIR/Leonida FM.app"
+ditto "$BUILT_APP" "$BUILD_DIR/Leonida FM.app"
 
-echo "Built app: $BUILD_DIR/VC Radio.app"
-du -sh "$BUILD_DIR/VC Radio.app"
+echo "Built app: $BUILD_DIR/Leonida FM.app"
+du -sh "$BUILD_DIR/Leonida FM.app"

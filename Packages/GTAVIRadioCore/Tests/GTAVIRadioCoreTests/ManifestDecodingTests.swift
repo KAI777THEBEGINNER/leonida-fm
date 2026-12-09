@@ -3,7 +3,7 @@ import XCTest
 
 final class ManifestDecodingTests: XCTestCase {
     private static func resolveTestLibraryURL(fromFile filePath: String = #filePath) -> URL {
-        if let envPath = ProcessInfo.processInfo.environment["VC_RADIO_TEST_LIBRARY"], !envPath.isEmpty {
+        if let envPath = ProcessInfo.processInfo.environment["LEONIDA_FM_TEST_LIBRARY"], !envPath.isEmpty {
             return URL(fileURLWithPath: envPath, isDirectory: true)
         }
         return URL(fileURLWithPath: filePath)

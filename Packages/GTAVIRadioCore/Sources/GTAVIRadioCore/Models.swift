@@ -281,7 +281,7 @@ public enum HeroFontStyle: String, CaseIterable, Codable, Identifiable, Sendable
 public enum RadioDefaults {
     public static var defaultLibraryPath: String {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Music/VC Radio", isDirectory: true)
+            .appendingPathComponent("Music/Leonida FM", isDirectory: true)
             .path
     }
 

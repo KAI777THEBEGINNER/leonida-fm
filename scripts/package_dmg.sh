@@ -5,10 +5,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${1:-1.0.0}"
 SKIP_BUILD="${2:-}"
 BUILD_DIR="$ROOT_DIR/build"
-APP_PATH="$BUILD_DIR/VC Radio.app"
-DMG_NAME="VC-Radio-${VERSION}.dmg"
+APP_PATH="$BUILD_DIR/Leonida FM.app"
+DMG_NAME="Leonida-FM-${VERSION}.dmg"
 DMG_PATH="$BUILD_DIR/$DMG_NAME"
-STAGE_DIR="/tmp/vc-radio-dmg-stage"
+STAGE_DIR="/tmp/leonida-fm-dmg-stage"
 
 if [ "$SKIP_BUILD" != "--skip-build" ]; then
   bash "$ROOT_DIR/scripts/build_app.sh"
@@ -25,12 +25,12 @@ codesign --verify --deep --strict "$APP_PATH"
 echo "Staging DMG contents..."
 rm -rf "$STAGE_DIR" "$DMG_PATH"
 mkdir -p "$STAGE_DIR"
-ditto "$APP_PATH" "$STAGE_DIR/VC Radio.app"
+ditto "$APP_PATH" "$STAGE_DIR/Leonida FM.app"
 ln -s /Applications "$STAGE_DIR/Applications"
 
 echo "Creating compressed DMG at $DMG_PATH..."
 hdiutil create \
-  -volname "VC Radio" \
+  -volname "Leonida FM" \
   -srcfolder "$STAGE_DIR" \
   -ov \
   -format UDZO \

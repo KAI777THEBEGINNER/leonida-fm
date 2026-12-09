@@ -1,6 +1,6 @@
 name: GTAVIRadio
 options:
-  bundleIdPrefix: local.vcradio
+  bundleIdPrefix: local.leonidafm
   deploymentTarget:
     macOS: "26.0"
 packages:
@@ -25,11 +25,11 @@ targets:
       path: App/macOS/Info.plist
       properties:
         ATSApplicationFontsPath: Fonts
-        CFBundleName: VC Radio
-        CFBundleDisplayName: VC Radio
-        CFBundleIdentifier: local.vcradio.macos
+        CFBundleName: Leonida FM
+        CFBundleDisplayName: Leonida FM
+        CFBundleIdentifier: local.leonidafm.macos
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "6"
+        CFBundleVersion: "7"
         CFBundleLocalizations:
           - en
           - zh-Hans
@@ -37,8 +37,8 @@ targets:
         NSHumanReadableCopyright: Personal offline archive player
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.vcradio.macos
-        PRODUCT_NAME: VC Radio
+        PRODUCT_BUNDLE_IDENTIFIER: local.leonidafm.macos
+        PRODUCT_NAME: Leonida FM
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         CODE_SIGN_IDENTITY: "-"

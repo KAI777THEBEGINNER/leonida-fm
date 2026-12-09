@@ -136,7 +136,7 @@ struct MainRadioView: View {
         )
         .preferredColorScheme(.dark)
         .frame(minWidth: 480, minHeight: 460)
-        .navigationTitle("VC Radio")
+        .navigationTitle("Leonida FM")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             if isCompactLayout {

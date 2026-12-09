@@ -18,7 +18,7 @@ final class RadioPlayerControllerTests: XCTestCase {
 
     func testControllerLoadsLibraryPersistsPreferencesAndFiltersStarred() async throws {
         let dir: URL
-        if let envPath = ProcessInfo.processInfo.environment["VC_RADIO_TEST_LIBRARY"], !envPath.isEmpty {
+        if let envPath = ProcessInfo.processInfo.environment["LEONIDA_FM_TEST_LIBRARY"], !envPath.isEmpty {
             dir = URL(fileURLWithPath: envPath, isDirectory: true)
         } else {
             dir = URL(fileURLWithPath: #filePath)

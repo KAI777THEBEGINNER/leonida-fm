@@ -70,7 +70,7 @@ public final class NowPlayingBridge {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track?.title ?? stationName,
             MPMediaItemPropertyArtist: track?.artist ?? station.hosts ?? stationName,
-            MPMediaItemPropertyAlbumTitle: "\(stationName) · VC Radio",
+            MPMediaItemPropertyAlbumTitle: "\(stationName) · Leonida FM",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]

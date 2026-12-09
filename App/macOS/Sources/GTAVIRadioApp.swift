@@ -14,7 +14,7 @@ struct GTAVIRadioApp: App {
     var body: some Scene {
         let s = controller.strings
 
-        WindowGroup("VC Radio") {
+        WindowGroup("Leonida FM") {
             MainRadioView(controller: controller)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     HeroFontCatalog.shared.refreshSystemFonts()
