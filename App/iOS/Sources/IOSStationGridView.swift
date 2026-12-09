@@ -84,24 +84,14 @@ struct IOSStationGridView: View {
     @ViewBuilder
     private func header(strings s: RadioStrings) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Picker(s.toolbarPickerLabel, selection: $controller.selectedTab) {
-                    ForEach(StationTab.allCases) { tab in
-                        Text(s.tabTitle(tab)).tag(tab)
-                    }
+            Picker(s.toolbarPickerLabel, selection: $controller.selectedTab) {
+                ForEach(StationTab.allCases) { tab in
+                    Text(s.tabTitle(tab)).tag(tab)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 210)
-
-                Spacer(minLength: 0)
-
-                Text(s.libraryStatusLoaded(count: controller.visibleStations.count))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.66))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
 
             if let notice = controller.playbackNotice, !controller.stations.isEmpty {
                 Label(notice, systemImage: "exclamationmark.triangle.fill")

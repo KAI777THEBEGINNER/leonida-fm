@@ -7,6 +7,7 @@ struct IOSSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showFolderPicker = false
+    @State private var showFontPicker = false
     @State private var remoteURLInput: String = ""
 
     private var fontCatalog: HeroFontCatalog { HeroFontCatalog.shared }
@@ -42,10 +43,18 @@ struct IOSSettingsSheet: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            Button(s.settingsPricedownRecheckButton) {
-                                fontCatalog.refreshSystemFonts()
+                            HStack(spacing: 12) {
+                                Button(s.iosImportFontButton) {
+                                    IOSHaptics.lightImpact()
+                                    showFontPicker = true
+                                }
+                                .font(.caption)
+
+                                Button(s.settingsPricedownRecheckButton) {
+                                    fontCatalog.refreshSystemFonts()
+                                }
+                                .font(.caption)
                             }
-                            .font(.caption)
                         }
                     }
                 }
@@ -161,6 +170,15 @@ struct IOSSettingsSheet: View {
             guard case .success(let urls) = result, let url = urls.first else { return }
             IOSHaptics.lightImpact()
             controller.selectLibraryFolder(url)
+        }
+        .fileImporter(
+            isPresented: $showFontPicker,
+            allowedContentTypes: [.font],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            IOSHaptics.lightImpact()
+            _ = fontCatalog.importFontFile(from: url)
         }
         .onAppear {
             fontCatalog.registerBundledFonts()

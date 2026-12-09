@@ -32,7 +32,7 @@ struct IOSStationHeroView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, horizontalPadding)
-        .padding(.top, 28)
+        .padding(.top, 10)
         .padding(.bottom, 20)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
             onHeightChange(newHeight)
@@ -50,12 +50,6 @@ struct IOSStationHeroView: View {
         let isStarred = controller.isStarred(station)
 
         return VStack(spacing: 12) {
-            // The hero title is always the English broadcast name, so the badge only appears
-            // when it adds information (Simplified Chinese localized name).
-            if !s.isEnglish {
-                stationBadge(station, strings: s)
-            }
-
             HeroTitleView(
                 text: station.name,
                 spec: spec,
@@ -123,18 +117,6 @@ struct IOSStationHeroView: View {
     }
 
     @ViewBuilder
-    private func stationBadge(_ station: Station, strings s: RadioStrings) -> some View {
-        Text(s.stationName(for: station))
-            .font(.caption.weight(.semibold))
-            .tracking(0.8)
-            .foregroundStyle(.white.opacity(0.92))
-            .lineLimit(1)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .glassEffect(.regular, in: .capsule)
-    }
-
-    @ViewBuilder
     private func heroActions(
         station: Station,
         isTuned: Bool,
@@ -142,8 +124,25 @@ struct IOSStationHeroView: View {
         isStarred: Bool,
         strings s: RadioStrings
     ) -> some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+        let hasTracks = !station.tracks.isEmpty
+
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                Button {
+                    IOSHaptics.lightImpact()
+                    controller.toggleStar(for: station)
+                } label: {
+                    Image(systemName: isStarred ? "star.fill" : "star")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(isStarred ? Color.yellow : Color.white)
+                        .frame(width: 46, height: 46)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .clipShape(Circle())
+                .accessibilityLabel(isStarred ? s.removeFromLiked : s.addToLiked)
+
                 Button {
                     IOSHaptics.lightImpact()
                     if isTuned {
@@ -158,42 +157,29 @@ struct IOSStationHeroView: View {
                     )
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 44)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
                 .tint(.pink)
 
-                if !station.tracks.isEmpty {
-                    Button {
-                        IOSHaptics.lightImpact()
-                        onOpenTracklist()
-                    } label: {
-                        Label(s.tracklist, systemImage: "list.bullet")
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                }
-
                 Button {
                     IOSHaptics.lightImpact()
-                    controller.toggleStar(for: station)
+                    onOpenTracklist()
                 } label: {
-                    Image(systemName: isStarred ? "star.fill" : "star")
+                    Image(systemName: "list.bullet")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isStarred ? Color.yellow : Color.white)
-                        .frame(width: 44, height: 44)
+                        .foregroundStyle(Color.white)
+                        .frame(width: 46, height: 46)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .clipShape(Circle())
-                .accessibilityLabel(isStarred ? s.removeFromLiked : s.addToLiked)
+                .disabled(!hasTracks)
+                .opacity(hasTracks ? 1.0 : 0.45)
+                .accessibilityLabel(s.tracklist)
             }
         }
     }

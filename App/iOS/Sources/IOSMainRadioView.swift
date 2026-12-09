@@ -124,7 +124,7 @@ struct IOSMainRadioView: View {
                 .ignoresSafeArea()
             }
             .navigationTitle("Leonida FM")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -135,6 +135,7 @@ struct IOSMainRadioView: View {
                         activeSheet = .settings
                     } label: {
                         Image(systemName: "gearshape")
+                            .foregroundStyle(Color.primary)
                     }
                     .accessibilityLabel(s.settingsGeneralSection)
                 }

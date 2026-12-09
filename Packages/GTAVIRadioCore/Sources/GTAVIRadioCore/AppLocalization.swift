@@ -361,12 +361,16 @@ public struct RadioStrings: Equatable, Sendable {
 
     public var iosPricedownUnavailableNote: String {
         isEnglish
-            ? "Pricedown is desktop-only licensed and is not bundled, so the title falls back to a bold condensed system face on iPhone."
-            : "Pricedown 仅限桌面授权、未随包内置，iPhone 上将以超粗紧凑系统字体兜底显示。"
+            ? "Pricedown is not bundled due to licensing. Import a Pricedown .ttf/.otf file below or place it in Files → On My iPhone → Leonida FM → Fonts."
+            : "因授权限制 Pricedown 未随包内置；可在下方直接导入 .ttf / .otf 字体文件，或放入「文件 → 我的 iPhone → Leonida FM → Fonts」。"
+    }
+
+    public var iosImportFontButton: String {
+        isEnglish ? "Import Font File…" : "导入字体文件…"
     }
 
     public var iosPricedownDetected: String {
-        isEnglish ? "Pricedown detected on this device" : "已检测到本机 Pricedown 字体"
+        isEnglish ? "Pricedown active on this device" : "已启用 Pricedown 经典字体"
     }
 
     // MARK: - Remote Audio Source

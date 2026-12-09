@@ -45,6 +45,8 @@ final class HeroFontCatalog {
 
     private(set) var pricedownPostScriptName: String?
     private var didRegisterBundledFonts = false
+    private var registeredUserFontPaths: Set<String> = []
+    private var registeredUserPostScriptNames: [String] = []
 
     var isPricedownInstalled: Bool {
         pricedownPostScriptName != nil
@@ -53,21 +55,102 @@ final class HeroFontCatalog {
     private init() {}
 
     func registerBundledFonts() {
-        guard !didRegisterBundledFonts else { return }
-        didRegisterBundledFonts = true
+        if !didRegisterBundledFonts {
+            didRegisterBundledFonts = true
 
-        let bundledInFontsFolder = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? []
-        let urls = bundledInFontsFolder.isEmpty
-            ? (Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [])
-            : bundledInFontsFolder
+            for ext in ["ttf", "otf"] {
+                let bundledInFontsFolder = Bundle.main.urls(forResourcesWithExtension: ext, subdirectory: "Fonts") ?? []
+                let urls = bundledInFontsFolder.isEmpty
+                    ? (Bundle.main.urls(forResourcesWithExtension: ext, subdirectory: nil) ?? [])
+                    : bundledInFontsFolder
 
-        for url in urls {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+                for url in urls {
+                    CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+                }
+            }
         }
+        registerUserFonts()
     }
 
+    func registerUserFonts() {
+        #if os(iOS)
+        let fm = FileManager.default
+        guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let searchRoots = [
+            docsURL.appendingPathComponent("Fonts", isDirectory: true),
+            docsURL
+        ]
+        for root in searchRoots {
+            let children = (try? fm.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for url in children {
+                let ext = url.pathExtension.lowercased()
+                guard ext == "ttf" || ext == "otf" else { continue }
+                registerUserFontFile(at: url)
+            }
+        }
+        #endif
+    }
+
+    @discardableResult
+    private func registerUserFontFile(at url: URL) -> Bool {
+        let key = url.standardizedFileURL.path
+        guard !registeredUserFontPaths.contains(key) else { return false }
+        registeredUserFontPaths.insert(key)
+
+        var error: Unmanaged<CFError>?
+        let ok = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+        let descriptors = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]) ?? []
+        var foundAny = ok
+        for descriptor in descriptors {
+            if let psName = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String,
+               !registeredUserPostScriptNames.contains(psName) {
+                registeredUserPostScriptNames.append(psName)
+                foundAny = true
+            }
+        }
+        return foundAny
+    }
+
+    #if os(iOS)
+    @discardableResult
+    func importFontFile(from sourceURL: URL) -> Bool {
+        let didStart = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStart {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let fm = FileManager.default
+        guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return false }
+        let fontsDir = docsURL.appendingPathComponent("Fonts", isDirectory: true)
+        try? fm.createDirectory(at: fontsDir, withIntermediateDirectories: true)
+
+        let destURL = fontsDir.appendingPathComponent(sourceURL.lastPathComponent, isDirectory: false)
+        do {
+            if fm.fileExists(atPath: destURL.path) {
+                try fm.removeItem(at: destURL)
+            }
+            try fm.copyItem(at: sourceURL, to: destURL)
+        } catch {
+            return false
+        }
+
+        registeredUserFontPaths.remove(destURL.standardizedFileURL.path)
+        let registered = registerUserFontFile(at: destURL)
+        refreshSystemFonts()
+        return isPricedownInstalled || registered
+    }
+    #endif
+
     func refreshSystemFonts() {
-        let available = CTFontManagerCopyAvailablePostScriptNames() as? [String] ?? []
+        registerUserFonts()
+        var available = CTFontManagerCopyAvailablePostScriptNames() as? [String] ?? []
+        available.append(contentsOf: registeredUserPostScriptNames)
         let detected = Self.resolvePricedownPostScriptName(from: available)
         if pricedownPostScriptName != detected {
             pricedownPostScriptName = detected
