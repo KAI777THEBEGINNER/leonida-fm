@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon-222222?style=flat-square" alt="Apple Silicon" />
   <img src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6" />
   <a href="https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.0.0-FF2D78?style=flat-square" alt="Release v1.0.0" />
+    <img src="https://img.shields.io/badge/Release-v1.1.0-FF2D78?style=flat-square" alt="Release v1.1.0" />
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" />
@@ -21,7 +21,7 @@
 <p>
   <a href="https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest"><strong>Download Latest Release</strong></a> ·
   <a href="#interface">Interface</a> ·
-  <a href="#offline-radio-library-setup">Library Setup</a> ·
+  <a href="#audio-sources">Library Setup</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#中文说明">简体中文说明</a>
 </p>
@@ -39,8 +39,8 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Pure Local &amp; Offline-First</strong><br />
-      Plays directly from local <code>.m4a</code> station archives and an offline JSON/image library via <code>AVPlayer</code> and <code>AVAudioEngine</code> — zero network requests at runtime.
+      <strong>Offline-First with Bundled Metadata</strong><br />
+      All 24 stations, 24 logos, 39 loadscreens, and every tracklist ship inside the app — a fresh install is never an empty shell. Local <code>.m4a</code> archives always win; an optional HTTPS mirror can stream the rest.
     </td>
     <td width="50%" valign="top">
       <strong>Native macOS 26+ Liquid Glass UI</strong><br />
@@ -100,7 +100,7 @@
 
 ## Download & Install
 
-1. Download **`Leonida-FM-1.0.0.dmg`** from [GitHub Releases](https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest).
+1. Download **`Leonida-FM-1.1.0.dmg`** from [GitHub Releases](https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest).
 2. Open the disk image and drag **`Leonida FM.app`** into **Applications**.
 3. Because this community build uses ad-hoc code signing (`-`), clear the macOS quarantine attribute once if Gatekeeper warns about an unverified developer:
    ```bash
@@ -111,26 +111,43 @@
 
 ---
 
-## Offline Radio Library Setup
+## Audio Sources
 
-> **Important:** No game audio files, station logos, or loadscreens are included in this repository or `.dmg`. You must provide your own offline library directory.
+> **Bundled out of the box:** station metadata, all **24 station logos**, all **39 loadscreens**, and every tracklist ship inside the app (`Leonida FM.app/Contents/Resources/BundledMetadata`). A fresh install immediately shows the full station grid, artwork, and now-playing tracklists — no empty shell, no first-run download.
+>
+> **Not bundled:** the copyrighted `.m4a` audio. Supply it yourself through one of the two modes below.
 
-By default, Leonida FM looks in `~/Music/Leonida FM`, or you can select any folder from **Settings (`⌘,`) → Library → Choose Radio Library Folder…**.
+Open **Settings (`⌘,`) → Library** to switch modes. The **Audio Source** row always tells you what the app is currently playing from.
 
-Expected directory layout:
+### 1. Local Offline Folder (default)
+
+The default path is `~/Music/Leonida FM`, or pick any folder with **Choose Folder…** in Settings.
 
 ```text
 <Radio Library Folder>/
 ├── Flash FM.m4a
 ├── Emotion 98.3.m4a
 ├── ... (24 canonical .m4a station files)
-└── metadata/
+└── metadata/                  # optional — bundled metadata is used when absent
     ├── manifest.json          # Station metadata, skip ranges, tracks, loadscreens
     ├── logos/                 # Station logos (256x256 PNG)
     │   └── flash-fm.png
     └── loadscreens/           # Loadscreen backdrop stills (.webp)
         └── 01.webp
 ```
+
+A `metadata/manifest.json` inside the library folder overrides the bundled copy, which is handy for custom tracklists or skip ranges. **Local `.m4a` files always take priority** over a configured remote URL, so a station you keep offline never hits the network.
+
+### 2. Remote Audio URL
+
+Serve the same 24 filenames from any static HTTP(S) host that supports byte-range requests — Cloudflare R2, S3, nginx, or a LAN server:
+
+```text
+https://cdn.example.com/radio/Flash FM.m4a
+https://cdn.example.com/radio/Emotion 98.3.m4a
+```
+
+Paste the folder root (`https://cdn.example.com/radio`) into **Settings → Library → Remote Audio URL**, then press **Apply** (or Return). Leonida FM percent-encodes spaces for you, accepts only `http://` / `https://`, and falls back to local files per station, so you can stream most stations while keeping a few offline. `NSAllowsLocalNetworking` is enabled for LAN servers.
 
 If you have your local `.m4a` station files prepared, you can generate `metadata/manifest.json`, normalized PNG logos, and `.webp` loadscreens using [`scripts/sync_metadata.py`](scripts/sync_metadata.py) (requires Python 3, `Pillow`, `rsvg-convert`, and `ffprobe`):
 
@@ -156,8 +173,8 @@ swift test --package-path Packages/GTAVIRadioCore
 # Generate GTAVIRadio.xcodeproj and build build/Leonida FM.app (Release)
 bash scripts/build_app.sh
 
-# Package compressed DMG -> build/Leonida-FM-1.0.0.dmg
-bash scripts/package_dmg.sh 1.0.0
+# Package compressed DMG -> build/Leonida-FM-1.1.0.dmg
+bash scripts/package_dmg.sh 1.1.0
 ```
 
 ---
@@ -168,7 +185,7 @@ bash scripts/package_dmg.sh 1.0.0
 - **Fonts**:
   - **Mr Dafoe** (`App/macOS/Resources/Fonts/MrDafoe-Regular.ttf`) is bundled under the [SIL Open Font License 1.1](App/macOS/Resources/Fonts/MrDafoe-OFL.txt).
   - **Pricedown** is **not** bundled due to its desktop-only license; Leonida FM automatically detects it if you install it locally.
-- **Fan Project Disclaimer**: Leonida FM is an independent, non-commercial fan project and is not affiliated with, endorsed by, or associated with Rockstar Games or Take-Two Interactive. No copyrighted audio files, logos, or game artwork are redistributed in this repository or its releases; supply audio files only from games you own. The [MIT License](LICENSE) covers the source code in this repository only.
+- **Fan Project Disclaimer**: Leonida FM is an independent, non-commercial fan project and is not affiliated with, endorsed by, or associated with Rockstar Games or Take-Two Interactive. No copyrighted game audio files are redistributed in this repository or its releases. The bundled station metadata, logos, and loadscreens are included only to identify stations and remain the property of their respective owners. Supply `.m4a` audio only from games you own. The [MIT License](LICENSE) covers the source code in this repository only.
 
 ---
 
@@ -176,13 +193,16 @@ bash scripts/package_dmg.sh 1.0.0
 
 ## 简体中文说明
 
-**Leonida FM** 是一款纯本地、离线优先的原生 macOS 26+ Liquid Glass《GTA VI》电台播放器：
+**Leonida FM** 是一款原生 macOS 26+ Liquid Glass 的《GTA VI》电台播放器，离线优先，也支持远程串流：
 
 - **核心体验**：基于 `AVPlayer` 与 `AVAudioEngine` 离线播放本地 `.m4a` 电台档案，覆盖 24 个电台（22 个音乐台 + 2 个谈话台）；与实时广播时钟同步（支持 skip 片段跳过、不支持手动拖拽进度）；切台与开始播放自带调频白噪与可选模拟噪点，暂停时仅平滑淡出并冻结为暗色黑白背景。
 - **原生设计**：采用 macOS 26+ 原生 Liquid Glass 质感、连续高斯模糊顶栏与 `< 600pt` 单断点响应式布局；支持英文 / 简体中文界面、24 个电台中文译名、主打 / A–Z（含中文拼音）排序与收藏筛选；内置开源 **Mr Dafoe**（OFL 1.1）标题字体并支持自动识别本机 **Pricedown** 字体。
-- **安装使用**：从 [GitHub Releases](https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest) 下载 **`Leonida-FM-1.0.0.dmg`**，将 **`Leonida FM.app`** 拖入「应用程序」；如遇自签名拦截提示，在终端执行一次：
+- **开箱即用**：电台元数据、**24 个台标**、**39 张背景图**与全部节目单已随 App 内置（`Leonida FM.app/Contents/Resources/BundledMetadata`），首次安装就能看到完整电台墙、封面与实时节目单，不是空壳；仅 `.m4a` 音频因版权需自行提供。
+- **音频来源（设置 `⌘,` → 音频目录）**：
+  1. **本地目录（默认）**：默认读取 `~/Music/Leonida FM`，也可用「更换目录…」指定任意文件夹。本地 `.m4a` 始终优先于远程地址；目录内若有 `metadata/manifest.json` 会覆盖内置元数据。
+  2. **远程音频地址**：把 24 个同名 `.m4a` 放在支持断点续传的静态 HTTP(S) 服务器（Cloudflare R2、S3、局域网 nginx 等），在设置里填入目录根地址（如 `https://cdn.example.com/radio`）并点「应用」。App 会自动对空格做百分号编码，只接受 `http://` / `https://`，并按电台逐个回退到本地文件。
+- **安装使用**：从 [GitHub Releases](https://github.com/KAI777THEBEGINNER/leonida-fm/releases/latest) 下载 **`Leonida-FM-1.1.0.dmg`**，将 **`Leonida FM.app`** 拖入「应用程序」；如遇自签名拦截提示，在终端执行一次：
   ```bash
   xattr -cr "/Applications/Leonida FM.app"
   ```
-- **本地曲库**：仓库与 `.dmg` 均**不包含**任何游戏音频、台标或背景图。默认读取 `~/Music/Leonida FM`，也可在「设置 (`⌘,`) → 曲库 → 选择电台目录…」指定任意包含 `.m4a` 与 `metadata/`（`manifest.json`、`logos/*.png`、`loadscreens/*.webp`）的目录。
-- **致谢与免责声明**：直播时钟算法、歌单与站点元数据结构致谢 **[ShrikarT/gta-radio-player](https://github.com/ShrikarT/gta-radio-player)**（[gtamusic.fun](https://gtamusic.fun/)）。本项目为非商业粉丝向开源项目，与 Rockstar Games 或 Take-Two Interactive 无关；MIT 协议仅适用于本仓库源代码，请仅使用合法持有的本地媒体文件。
+- **致谢与免责声明**：直播时钟算法、歌单与站点元数据结构致谢 **[ShrikarT/gta-radio-player](https://github.com/ShrikarT/gta-radio-player)**（[gtamusic.fun](https://gtamusic.fun/)）。本项目为非商业粉丝向开源项目，与 Rockstar Games 或 Take-Two Interactive 无关；MIT 协议仅适用于本仓库源代码。仓库与 `.dmg` 均**不包含**任何游戏音频文件，内置台标与背景图仅用于标识电台，版权归各自权利人所有；请仅使用合法持有的本地媒体文件或自行架设的镜像。

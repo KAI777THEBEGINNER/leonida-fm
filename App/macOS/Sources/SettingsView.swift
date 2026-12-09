@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var controller: RadioPlayerController
+    @State private var remoteURLInput: String = ""
 
     var body: some View {
         let s = controller.strings
@@ -60,6 +61,13 @@ struct SettingsView: View {
             }
 
             Section(s.settingsLibrarySection) {
+                LabeledContent(s.settingsAudioSourceLabel) {
+                    Text(audioSourceStatus(strings: s))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+
                 LabeledContent(s.settingsLibraryFolderLabel) {
                     Text(controller.libraryURL.path)
                         .font(.caption)
@@ -81,6 +89,40 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent(s.settingsRemoteAudioLabel) {
+                        HStack(spacing: 8) {
+                            TextField(s.settingsRemoteAudioPlaceholder, text: $remoteURLInput)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(minWidth: 150)
+                                .onSubmit { applyRemoteURL() }
+
+                            Button(s.settingsApplyButton) {
+                                applyRemoteURL()
+                            }
+                            .disabled(!isRemoteInputDirty)
+
+                            Button(s.settingsClearButton) {
+                                remoteURLInput = ""
+                                controller.applyRemoteAudioBaseURL("")
+                            }
+                            .disabled(controller.remoteAudioBaseURLString.isEmpty)
+                        }
+                    }
+
+                    if isRemoteInputInvalid {
+                        Text(s.settingsRemoteAudioInvalidHint)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(s.settingsRemoteAudioHint)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -88,9 +130,45 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             fontCatalog.refreshSystemFonts()
+            remoteURLInput = controller.remoteAudioBaseURLString
+        }
+        .onChange(of: controller.remoteAudioBaseURLString) { _, newValue in
+            remoteURLInput = newValue
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             fontCatalog.refreshSystemFonts()
         }
+    }
+
+    private var trimmedRemoteInput: String {
+        remoteURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isRemoteInputDirty: Bool {
+        trimmedRemoteInput != controller.remoteAudioBaseURLString
+    }
+
+    private var isRemoteInputInvalid: Bool {
+        let trimmed = trimmedRemoteInput
+        guard !trimmed.isEmpty else { return false }
+        return RadioPlayerController.validatedRemoteAudioBaseURL(from: trimmed) == nil
+    }
+
+    private func applyRemoteURL() {
+        guard !isRemoteInputInvalid else { return }
+        controller.applyRemoteAudioBaseURL(remoteURLInput)
+    }
+
+    private func audioSourceStatus(strings s: RadioStrings) -> String {
+        let total = controller.stations.count
+        let localReady = max(0, total - controller.missingAudioIDs.count)
+
+        if controller.resolvedRemoteAudioBaseURL != nil {
+            return s.settingsSourceStatusRemote
+        }
+        if total > 0 && localReady > 0 {
+            return s.settingsSourceStatusLocal(ready: localReady, total: total)
+        }
+        return s.settingsSourceStatusMetadataOnly
     }
 }

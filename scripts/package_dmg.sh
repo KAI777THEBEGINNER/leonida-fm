@@ -2,13 +2,13 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.1.0}"
 SKIP_BUILD="${2:-}"
 BUILD_DIR="$ROOT_DIR/build"
 APP_PATH="$BUILD_DIR/Leonida FM.app"
 DMG_NAME="Leonida-FM-${VERSION}.dmg"
 DMG_PATH="$BUILD_DIR/$DMG_NAME"
-STAGE_DIR="/tmp/leonida-fm-dmg-stage"
+STAGE_DIR="${STAGE_DIR:-/tmp/leonida-fm-dmg-stage}"
 
 if [ "$SKIP_BUILD" != "--skip-build" ]; then
   bash "$ROOT_DIR/scripts/build_app.sh"

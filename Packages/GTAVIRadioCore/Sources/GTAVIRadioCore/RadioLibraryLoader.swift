@@ -5,34 +5,57 @@ public struct LoadedRadioLibrary: Sendable {
     public let manifest: RadioManifest
     public let stations: [Station]
     public let missingAudioIDs: Set<String>
+    /// Where `logos/`, `loadscreens/` and `manifest.json` actually live.
+    /// Either `<library>/metadata` or the app-bundled `BundledMetadata` folder.
+    public let metadataDirectoryURL: URL
+    /// Optional remote root that serves the same `<station.audioFile>` names.
+    public let audioBaseURL: URL?
+    /// True when metadata came from the app bundle instead of the library folder.
+    public let usesBundledMetadata: Bool
 
     public init(
         directoryURL: URL,
         manifest: RadioManifest,
         stations: [Station],
-        missingAudioIDs: Set<String>
+        missingAudioIDs: Set<String>,
+        metadataDirectoryURL: URL? = nil,
+        audioBaseURL: URL? = nil,
+        usesBundledMetadata: Bool = false
     ) {
         self.directoryURL = directoryURL
         self.manifest = manifest
         self.stations = stations
         self.missingAudioIDs = missingAudioIDs
+        self.metadataDirectoryURL = metadataDirectoryURL
+            ?? directoryURL.appendingPathComponent("metadata", isDirectory: true)
+        self.audioBaseURL = audioBaseURL
+        self.usesBundledMetadata = usesBundledMetadata
     }
 
+    /// Local `.m4a` files always win so an offline library keeps working
+    /// even when a remote mirror is configured.
     public func audioURL(for station: Station) -> URL {
-        directoryURL.appendingPathComponent(station.audioFile)
+        let localURL = directoryURL.appendingPathComponent(station.audioFile)
+        if FileManager.default.fileExists(atPath: localURL.path) {
+            return localURL
+        }
+        if let audioBaseURL {
+            return audioBaseURL.appendingPathComponent(station.audioFile)
+        }
+        return localURL
     }
 
     public func logoURL(for station: Station) -> URL? {
         guard let logoFile = station.logoFile else { return nil }
-        let url = directoryURL.appendingPathComponent("metadata").appendingPathComponent(logoFile)
+        let url = metadataDirectoryURL.appendingPathComponent(logoFile)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     public var loadscreenURLs: [URL] {
-        let metadataDir = directoryURL.appendingPathComponent("metadata", isDirectory: true)
+        let fm = FileManager.default
         return manifest.loadscreens.compactMap { rel in
-            let url = metadataDir.appendingPathComponent(rel)
-            return FileManager.default.fileExists(atPath: url.path) ? url : nil
+            let url = metadataDirectoryURL.appendingPathComponent(rel)
+            return fm.fileExists(atPath: url.path) ? url : nil
         }
     }
 }
@@ -66,39 +89,86 @@ public enum RadioLibraryError: LocalizedError, Sendable {
 
 public protocol RadioLibraryLoading: Sendable {
     func load(from directoryURL: URL) throws -> LoadedRadioLibrary
+
+    /// Load with an app-bundled metadata fallback and an optional remote audio root.
+    func load(
+        from directoryURL: URL,
+        fallbackMetadataURL: URL?,
+        audioBaseURL: URL?
+    ) throws -> LoadedRadioLibrary
+}
+
+public extension RadioLibraryLoading {
+    /// Default keeps simple/mock loaders compiling: they only know about one folder.
+    func load(
+        from directoryURL: URL,
+        fallbackMetadataURL: URL?,
+        audioBaseURL: URL?
+    ) throws -> LoadedRadioLibrary {
+        try load(from: directoryURL)
+    }
 }
 
 public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
     public init() {}
 
     public func load(from directoryURL: URL) throws -> LoadedRadioLibrary {
+        try load(from: directoryURL, fallbackMetadataURL: nil, audioBaseURL: nil)
+    }
+
+    public func load(
+        from directoryURL: URL,
+        fallbackMetadataURL: URL?,
+        audioBaseURL: URL?
+    ) throws -> LoadedRadioLibrary {
         let fm = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fm.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw RadioLibraryError.directoryNotFound(directoryURL.path)
+
+        let localMetadataDir = directoryURL.appendingPathComponent("metadata", isDirectory: true)
+        let localManifestURL = localMetadataDir.appendingPathComponent("manifest.json", isDirectory: false)
+
+        let metadataDir: URL
+        let manifestURL: URL
+        let usesBundled: Bool
+
+        if fm.fileExists(atPath: localManifestURL.path) {
+            metadataDir = localMetadataDir
+            manifestURL = localManifestURL
+            usesBundled = false
+        } else if let fallbackMetadataURL,
+                  fm.fileExists(
+                      atPath: fallbackMetadataURL
+                          .appendingPathComponent("manifest.json", isDirectory: false)
+                          .path
+                  ) {
+            // Bundled metadata lets a fresh install show all 24 stations before
+            // the user has downloaded (or even created) the audio folder.
+            metadataDir = fallbackMetadataURL
+            manifestURL = fallbackMetadataURL.appendingPathComponent("manifest.json", isDirectory: false)
+            usesBundled = true
+        } else {
+            var isDirectory: ObjCBool = false
+            let exists = fm.fileExists(atPath: directoryURL.path, isDirectory: &isDirectory)
+            guard exists, isDirectory.boolValue else {
+                throw RadioLibraryError.directoryNotFound(directoryURL.path)
+            }
+            throw RadioLibraryError.manifestNotFound(localManifestURL.path)
         }
 
-        let manifestURL = directoryURL
-            .appendingPathComponent("metadata", isDirectory: true)
-            .appendingPathComponent("manifest.json", isDirectory: false)
-        guard fm.fileExists(atPath: manifestURL.path) else {
-            throw RadioLibraryError.manifestNotFound(manifestURL.path)
-        }
-
-        let data: Data
         let manifest: RadioManifest
         do {
-            data = try Data(contentsOf: manifestURL)
+            let data = try Data(contentsOf: manifestURL)
             manifest = try JSONDecoder().decode(RadioManifest.self, from: data)
         } catch {
             throw RadioLibraryError.invalidManifest(error.localizedDescription)
         }
 
         var missing: Set<String> = []
-        for station in manifest.stations {
-            let audioPath = directoryURL.appendingPathComponent(station.audioFile).path
-            if !fm.fileExists(atPath: audioPath) {
-                missing.insert(station.id)
+        if audioBaseURL == nil {
+            for station in manifest.stations {
+                let audioPath = directoryURL.appendingPathComponent(station.audioFile).path
+                if !fm.fileExists(atPath: audioPath) {
+                    missing.insert(station.id)
+                }
             }
         }
 
@@ -106,7 +176,10 @@ public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
             directoryURL: directoryURL,
             manifest: manifest,
             stations: manifest.stations,
-            missingAudioIDs: missing
+            missingAudioIDs: missing,
+            metadataDirectoryURL: metadataDir,
+            audioBaseURL: audioBaseURL,
+            usesBundledMetadata: usesBundled
         )
     }
 }

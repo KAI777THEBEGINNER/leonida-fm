@@ -221,8 +221,16 @@ public struct RadioStrings: Equatable, Sendable {
 
     public func missingAudioNotice(stationName: String, fileName: String) -> String {
         isEnglish
-            ? "Audio file not found for \"\(stationName)\": \(fileName)"
-            : "未找到「\(stationName)」音频文件：\(fileName)"
+            ? "Audio file not found for \"\(stationName)\": \(fileName). Choose a local library folder or set a Remote Audio URL in Settings (⌘,)."
+            : "未找到「\(stationName)」音频文件：\(fileName)。请在设置（⌘,）中选取本地曲库目录，或配置远程音频地址。"
+    }
+
+    public func remoteStreamFailedNotice(stationName: String, detail: String?) -> String {
+        let base = isEnglish
+            ? "Couldn't stream \"\(stationName)\" from the Remote Audio URL."
+            : "无法从远程音频地址串流「\(stationName)」。"
+        guard let detail, !detail.isEmpty else { return base }
+        return "\(base) \(detail)"
     }
 
     public var libraryNotLoadedTitle: String {
@@ -319,6 +327,50 @@ public struct RadioStrings: Equatable, Sendable {
 
     public var settingsChooseFolderButton: String {
         isEnglish ? "Choose Folder…" : "更换目录…"
+    }
+
+    public var settingsAudioSourceLabel: String {
+        isEnglish ? "Audio Source" : "音频来源"
+    }
+
+    public var settingsRemoteAudioLabel: String {
+        isEnglish ? "Remote Audio URL" : "远程音频地址"
+    }
+
+    public var settingsRemoteAudioPlaceholder: String {
+        "https://cdn.example.com/radio"
+    }
+
+    public var settingsRemoteAudioHint: String {
+        isEnglish
+            ? "Optional HTTP(S) folder that serves the station .m4a files (Cloudflare R2, S3, or a LAN server with byte-range support). Local .m4a files always take priority."
+            : "可选：填入存放电台 .m4a 的 HTTP(S) 目录地址（Cloudflare R2、对象存储，或支持断点续传的局域网服务器）。本地 .m4a 文件始终优先。"
+    }
+
+    public var settingsRemoteAudioInvalidHint: String {
+        isEnglish ? "Only http:// and https:// URLs are supported." : "仅支持以 http:// 或 https:// 开头的地址。"
+    }
+
+    public var settingsApplyButton: String {
+        isEnglish ? "Apply" : "应用"
+    }
+
+    public var settingsClearButton: String {
+        isEnglish ? "Clear" : "清除"
+    }
+
+    public func settingsSourceStatusLocal(ready: Int, total: Int) -> String {
+        isEnglish
+            ? "Local files · \(ready)/\(total) ready"
+            : "本地文件 · 就绪 \(ready)/\(total)"
+    }
+
+    public var settingsSourceStatusRemote: String {
+        isEnglish ? "Streaming from Remote Audio URL" : "从远程音频地址串流"
+    }
+
+    public var settingsSourceStatusMetadataOnly: String {
+        isEnglish ? "Metadata only · no audio yet" : "仅元数据 · 暂无音频"
     }
 
     // MARK: - NSOpenPanel
