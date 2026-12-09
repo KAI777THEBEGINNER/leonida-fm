@@ -361,4 +361,40 @@ final class RemoteAudioSettingsTests: XCTestCase {
             macPath
         )
     }
+
+    func testSlugNamedLocalAudioFilesInSubfolderAreDiscoveredAndPlayable() throws {
+        let fm = FileManager.default
+        let tempRoot = try LibraryFixture.makeTempDirectory("slug-audio")
+        let libraryRoot = tempRoot.appendingPathComponent("Leonida FM", isDirectory: true)
+        let slugSubdir = libraryRoot.appendingPathComponent("gta-vi", isDirectory: true)
+        let bundledDir = tempRoot.appendingPathComponent("BundledMetadata", isDirectory: true)
+        defer { LibraryFixture.remove([tempRoot]) }
+
+        try fm.createDirectory(at: slugSubdir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: bundledDir, withIntermediateDirectories: true)
+        try LibraryFixture.writeMetadata(into: bundledDir)
+        let slugFile = slugSubdir.appendingPathComponent("flash-fm.m4a")
+        try Data("slug audio".utf8).write(to: slugFile)
+
+        let loader = LocalDirectoryLibraryLoader()
+        let localOnly = try loader.load(
+            from: libraryRoot,
+            fallbackMetadataURL: bundledDir,
+            audioBaseURL: nil
+        )
+        XCTAssertTrue(localOnly.usesBundledMetadata)
+        XCTAssertEqual(localOnly.directoryURL.standardizedFileURL, slugSubdir.standardizedFileURL)
+        XCTAssertTrue(localOnly.missingAudioIDs.isEmpty)
+
+        let flashFM = try XCTUnwrap(localOnly.stations.first(where: { $0.id == "flash-fm" }))
+        XCTAssertEqual(localOnly.audioURL(for: flashFM).standardizedFileURL, slugFile.standardizedFileURL)
+
+        // Local slug-named file still takes precedence over a configured Remote Audio URL.
+        let withRemote = try loader.load(
+            from: libraryRoot,
+            fallbackMetadataURL: bundledDir,
+            audioBaseURL: URL(string: "https://cdn.example.com/radio")!
+        )
+        XCTAssertEqual(withRemote.audioURL(for: flashFM).standardizedFileURL, slugFile.standardizedFileURL)
+    }
 }

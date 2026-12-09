@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var controller: RadioPlayerController
     @State private var remoteURLInput: String = ""
+    @State private var showChecklistPopover = false
+    @State private var didCopyFilenames = false
 
     var body: some View {
         let s = controller.strings
@@ -61,10 +63,14 @@ struct SettingsView: View {
             }
 
             Section(s.settingsLibrarySection) {
+                let total = controller.stations.count
+                let localReady = max(0, total - controller.missingAudioIDs.count)
+                let isReady = controller.resolvedRemoteAudioBaseURL != nil || (total > 0 && localReady == total)
+
                 LabeledContent(s.settingsAudioSourceLabel) {
                     Text(audioSourceStatus(strings: s))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(isReady ? .green : .orange)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
@@ -78,8 +84,13 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
-                HStack {
+                HStack(spacing: 10) {
                     Spacer()
+
+                    Button(s.openFolderButton) {
+                        openOrCreateLibraryFolder()
+                    }
+
                     Button(s.settingsChooseFolderButton) {
                         if let url = LibraryFolderPicker.chooseDirectory(
                             startingAt: controller.libraryURL,
@@ -87,6 +98,10 @@ struct SettingsView: View {
                         ) {
                             controller.loadLibrary(from: url)
                         }
+                    }
+
+                    Button(s.reloadLibrary) {
+                        controller.reloadLibrary()
                     }
                 }
 
@@ -123,10 +138,36 @@ struct SettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.audioNotBundledNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 10) {
+                        Button(s.fileChecklistButton(ready: localReady, total: total)) {
+                            showChecklistPopover.toggle()
+                        }
+                        .popover(isPresented: $showChecklistPopover, arrowEdge: .bottom) {
+                            checklistPopover(strings: s)
+                        }
+
+                        Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
+                            copyFilenames()
+                        }
+                        .disabled(controller.stations.isEmpty)
+
+                        Spacer()
+
+                        Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
+                    }
+                    .controlSize(.small)
+                }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 470)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             fontCatalog.refreshSystemFonts()
@@ -157,6 +198,72 @@ struct SettingsView: View {
     private func applyRemoteURL() {
         guard !isRemoteInputInvalid else { return }
         controller.applyRemoteAudioBaseURL(remoteURLInput)
+    }
+
+    private func openOrCreateLibraryFolder() {
+        try? FileManager.default.createDirectory(
+            at: controller.libraryURL,
+            withIntermediateDirectories: true
+        )
+        NSWorkspace.shared.open(controller.libraryURL)
+    }
+
+    private func copyFilenames() {
+        let filenames = controller.stations.map(\.audioFile).joined(separator: "\n")
+        guard !filenames.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(filenames, forType: .string)
+        didCopyFilenames = true
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            didCopyFilenames = false
+        }
+    }
+
+    @ViewBuilder
+    private func checklistPopover(strings s: RadioStrings) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(s.fileChecklistButton(
+                    ready: max(0, controller.stations.count - controller.missingAudioIDs.count),
+                    total: controller.stations.count
+                ))
+                .font(.headline)
+
+                Spacer()
+
+                Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
+                    copyFilenames()
+                }
+                .controlSize(.small)
+            }
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(controller.stations) { station in
+                        let present = !controller.missingAudioIDs.contains(station.id)
+                        HStack(spacing: 8) {
+                            Image(systemName: present ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(present ? .green : .yellow)
+                                .font(.caption)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(station.audioFile)
+                                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                                Text("\(station.id).m4a · \(s.stationName(for: station))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 360, height: 380)
     }
 
     private func audioSourceStatus(strings s: RadioStrings) -> String {

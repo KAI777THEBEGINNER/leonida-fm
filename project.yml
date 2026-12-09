@@ -34,8 +34,8 @@ targets:
         CFBundleName: Leonida FM
         CFBundleDisplayName: Leonida FM
         CFBundleIdentifier: local.leonidafm.macos
-        CFBundleShortVersionString: "1.2"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.2.1"
+        CFBundleVersion: "10"
         CFBundleLocalizations:
           - en
           - zh-Hans
@@ -80,8 +80,8 @@ targets:
         CFBundleName: Leonida FM
         CFBundleDisplayName: Leonida FM
         CFBundleIdentifier: local.leonidafm.ios
-        CFBundleShortVersionString: "1.2"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.2.1"
+        CFBundleVersion: "3"
         CFBundleLocalizations:
           - en
           - zh-Hans

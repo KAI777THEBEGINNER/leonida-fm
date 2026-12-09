@@ -1,5 +1,11 @@
 import Foundation
 
+public enum RadioLinks {
+    public static let audioSetupGuideURL = URL(
+        string: "https://github.com/KAI777THEBEGINNER/leonida-fm#audio-sources"
+    )!
+}
+
 public struct RadioStrings: Equatable, Sendable {
     public let language: ResolvedLanguage
 
@@ -373,7 +379,53 @@ public struct RadioStrings: Equatable, Sendable {
         isEnglish ? "Pricedown active on this device" : "已启用 Pricedown 经典字体"
     }
 
-    // MARK: - Remote Audio Source
+    // MARK: - Remote Audio Source & Onboarding
+
+    public var noAudioConfiguredBanner: String {
+        isEnglish ? "No station audio yet (metadata only)" : "暂未配置电台音频（当前仅含封面与歌单）"
+    }
+
+    public var openSettingsCTA: String {
+        isEnglish ? "Set Up Audio…" : "配置音频源…"
+    }
+
+    public var setupGuideCTA: String {
+        isEnglish ? "Setup Guide" : "配置指南"
+    }
+
+    public var openFolderButton: String {
+        isEnglish ? "Open Folder" : "打开目录"
+    }
+
+    public func fileChecklistButton(ready: Int, total: Int) -> String {
+        isEnglish ? "File List (\(ready)/\(total))" : "文件清单（\(ready)/\(total)）"
+    }
+
+    public var copyFilenamesButton: String {
+        isEnglish ? "Copy 24 Filenames" : "复制 24 个文件名"
+    }
+
+    public var copiedConfirmation: String {
+        isEnglish ? "Copied" : "已复制"
+    }
+
+    public var audioNotBundledNote: String {
+        isEnglish
+            ? "Audio .m4a files are not bundled due to copyright. Place the 24 .m4a files (e.g. Flash FM.m4a or flash-fm.m4a) in the local folder, or enter a byte-range HTTP(S) URL."
+            : "因版权限制未内置 .m4a 音频。请将 24 个 .m4a（支持 Flash FM.m4a 或 flash-fm.m4a 命名）放入本地目录，或在上方填写支持 Range 断点续传的远程 HTTP(S) 地址。"
+    }
+
+    public var libraryStatusMetadataOnly: String {
+        isEnglish ? "Bundled metadata only (0 local audio files)" : "仅内置元数据（暂无本地 .m4a 音频）"
+    }
+
+    public func libraryStatusRemoteStreaming(count: Int) -> String {
+        isEnglish ? "Streaming \(count) stations via Remote URL" : "正在通过远程地址串流（\(count) 个电台）"
+    }
+
+    public func libraryStatusLocalPartial(ready: Int, total: Int) -> String {
+        isEnglish ? "\(ready)/\(total) local audio files ready" : "已就绪 \(ready)/\(total) 个本地音频"
+    }
 
     public var settingsAudioSourceLabel: String {
         isEnglish ? "Audio Source" : "音频来源"
@@ -389,8 +441,8 @@ public struct RadioStrings: Equatable, Sendable {
 
     public var settingsRemoteAudioHint: String {
         isEnglish
-            ? "Optional HTTP(S) folder that serves the station .m4a files (Cloudflare R2, S3, or a LAN server with byte-range support). Local .m4a files always take priority."
-            : "可选：填入存放电台 .m4a 的 HTTP(S) 目录地址（Cloudflare R2、对象存储，或支持断点续传的局域网服务器）。本地 .m4a 文件始终优先。"
+            ? "Optional HTTP(S) folder serving the 24 .m4a files with byte-range support (e.g. LAN `npx serve` / Caddy, or Cloudflare R2). Local files always win."
+            : "可选：填入支持 Range 断点续传的 HTTP(S) 目录地址（如局域网 npx serve / Caddy 或 Cloudflare R2 公开桶）。本地 .m4a 始终优先。"
     }
 
     public var settingsRemoteAudioInvalidHint: String {

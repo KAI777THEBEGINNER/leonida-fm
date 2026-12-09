@@ -7,13 +7,20 @@ struct IOSStationGridView: View {
     let horizontalPadding: CGFloat
     var onChooseFolder: () -> Void
     var onOpenTracklist: () -> Void
+    var onOpenSettings: () -> Void = {}
     var onMetricsChange: (_ leadIn: CGFloat, _ tileHeight: CGFloat) -> Void = { _, _ in }
 
     @State private var noticeHeight: CGFloat = 0
     @State private var firstTileHeight: CGFloat = 180
 
+    private var allAudioMissing: Bool {
+        !controller.stations.isEmpty
+            && controller.missingAudioIDs.count == controller.stations.count
+            && controller.resolvedRemoteAudioBaseURL == nil
+    }
+
     private var hasNoticeBanner: Bool {
-        controller.playbackNotice != nil && !controller.stations.isEmpty
+        !controller.stations.isEmpty && (controller.playbackNotice != nil || allAudioMissing)
     }
 
     private var currentLeadIn: CGFloat {
@@ -36,18 +43,43 @@ struct IOSStationGridView: View {
         let s = controller.strings
 
         VStack(alignment: .leading, spacing: 14) {
-            if let notice = controller.playbackNotice, !controller.stations.isEmpty {
-                Label(notice, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-                        noticeHeight = newHeight
-                        onMetricsChange(newHeight + 14, firstTileHeight)
+            if hasNoticeBanner {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let notice = controller.playbackNotice {
+                        Label(notice, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.yellow)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if allAudioMissing {
+                        Label(s.noAudioConfiguredBanner, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.yellow)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+
+                    HStack(spacing: 10) {
+                        Button(s.openSettingsCTA) {
+                            IOSHaptics.lightImpact()
+                            onOpenSettings()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(.pink)
+                        .controlSize(.small)
+
+                        Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                    noticeHeight = newHeight
+                    onMetricsChange(newHeight + 14, firstTileHeight)
+                }
             }
 
             if controller.libraryError != nil || controller.stations.isEmpty {

@@ -32,17 +32,40 @@ public struct LoadedRadioLibrary: Sendable {
         self.usesBundledMetadata = usesBundledMetadata
     }
 
+    /// Candidate local filenames accepted for a station: canonical `Flash FM.m4a` plus
+    /// upstream slug naming (`flash-fm.m4a`).
+    public static func candidateLocalFilenames(for station: Station) -> [String] {
+        let slugFilename = "\(station.id).m4a"
+        if station.audioFile.lowercased() == slugFilename.lowercased() {
+            return [station.audioFile]
+        }
+        return [station.audioFile, slugFilename]
+    }
+
+    public static func existingLocalAudioURL(
+        for station: Station,
+        in directoryURL: URL,
+        fileManager fm: FileManager = .default
+    ) -> URL? {
+        for filename in candidateLocalFilenames(for: station) {
+            let candidate = directoryURL.appendingPathComponent(filename)
+            if fm.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     /// Local `.m4a` files always win so an offline library keeps working
     /// even when a remote mirror is configured.
     public func audioURL(for station: Station) -> URL {
-        let localURL = directoryURL.appendingPathComponent(station.audioFile)
-        if FileManager.default.fileExists(atPath: localURL.path) {
+        if let localURL = Self.existingLocalAudioURL(for: station, in: directoryURL) {
             return localURL
         }
         if let audioBaseURL {
             return audioBaseURL.appendingPathComponent(station.audioFile)
         }
-        return localURL
+        return directoryURL.appendingPathComponent(station.audioFile)
     }
 
     public func logoURL(for station: Station) -> URL? {
@@ -182,8 +205,11 @@ public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
         var missing: Set<String> = []
         if audioBaseURL == nil {
             for station in manifest.stations {
-                let audioPath = resolvedDirectoryURL.appendingPathComponent(station.audioFile).path
-                if !fm.fileExists(atPath: audioPath) {
+                if LoadedRadioLibrary.existingLocalAudioURL(
+                    for: station,
+                    in: resolvedDirectoryURL,
+                    fileManager: fm
+                ) == nil {
                     missing.insert(station.id)
                 }
             }
@@ -247,9 +273,10 @@ public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
         manifest: RadioManifest,
         fileManager fm: FileManager
     ) -> URL {
-        let audioFiles = manifest.stations.map(\.audioFile)
         func holdsStationAudio(_ url: URL) -> Bool {
-            audioFiles.contains { fm.fileExists(atPath: url.appendingPathComponent($0).path) }
+            manifest.stations.contains {
+                LoadedRadioLibrary.existingLocalAudioURL(for: $0, in: url, fileManager: fm) != nil
+            }
         }
 
         var isDirectory: ObjCBool = false

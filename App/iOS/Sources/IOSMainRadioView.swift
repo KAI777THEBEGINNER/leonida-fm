@@ -81,7 +81,8 @@ struct IOSMainRadioView: View {
                         contentWidth: contentWidth,
                         horizontalPadding: horizontalPadding,
                         onChooseFolder: { showFolderPicker = true },
-                        onOpenTracklist: { activeSheet = .tracklist }
+                        onOpenTracklist: { activeSheet = .tracklist },
+                        onOpenSettings: { activeSheet = .settings }
                     ) { newLeadIn, newTileHeight in
                         gridLeadIn = newLeadIn
                         firstRowTileHeight = newTileHeight

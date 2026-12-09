@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-1.2.0}"
+VERSION="${1:-1.2.1}"
 SKIP_BUILD="${2:-}"
 BUILD_DIR="$ROOT_DIR/build"
 APP_PATH="$BUILD_DIR/Leonida FM.app"

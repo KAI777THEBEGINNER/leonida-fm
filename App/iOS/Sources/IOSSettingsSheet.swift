@@ -1,5 +1,6 @@
 import GTAVIRadioCore
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct IOSSettingsSheet: View {
@@ -9,6 +10,7 @@ struct IOSSettingsSheet: View {
     @State private var showFolderPicker = false
     @State private var showFontPicker = false
     @State private var remoteURLInput: String = ""
+    @State private var didCopyFilenames = false
 
     private var fontCatalog: HeroFontCatalog { HeroFontCatalog.shared }
 
@@ -148,6 +150,24 @@ struct IOSSettingsSheet: View {
                         }
                     }
 
+                    Text(s.audioNotBundledNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 14) {
+                        Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
+                            copyFilenames()
+                        }
+                        .font(.caption)
+                        .disabled(controller.stations.isEmpty)
+
+                        Spacer()
+
+                        Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
+                            .font(.caption)
+                    }
+
                     Text(s.iosFilesHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -228,21 +248,48 @@ struct IOSSettingsSheet: View {
         return s.settingsSourceStatusMetadataOnly
     }
 
+    private func copyFilenames() {
+        let filenames = controller.stations.map(\.audioFile).joined(separator: "\n")
+        guard !filenames.isEmpty else { return }
+        IOSHaptics.lightImpact()
+        UIPasteboard.general.string = filenames
+        didCopyFilenames = true
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            didCopyFilenames = false
+        }
+    }
+
     @ViewBuilder
     private func libraryStatus(strings s: RadioStrings) -> some View {
+        let total = controller.stations.count
+        let localReady = max(0, total - controller.missingAudioIDs.count)
+
         if let error = controller.libraryError {
             Text(error)
                 .font(.caption)
                 .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if controller.stations.isEmpty {
+        } else if total == 0 {
             Text(s.libraryNotLoadedTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        } else {
-            Label(s.libraryStatusLoaded(count: controller.stations.count), systemImage: "checkmark.circle.fill")
+        } else if controller.resolvedRemoteAudioBaseURL != nil {
+            Label(s.libraryStatusRemoteStreaming(count: total), systemImage: "checkmark.circle.fill")
                 .font(.caption)
                 .foregroundStyle(.green)
+        } else if localReady == total {
+            Label(s.libraryStatusLoaded(count: total), systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+        } else if localReady > 0 {
+            Label(s.libraryStatusLocalPartial(ready: localReady, total: total), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        } else {
+            Label(s.libraryStatusMetadataOnly, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 }

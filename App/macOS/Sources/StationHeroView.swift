@@ -206,20 +206,47 @@ struct StationHeroView: View {
         isMissing: Bool,
         strings s: RadioStrings
     ) -> some View {
-        if isMissing {
-            Label(s.missingAudioLabel(fileName: station.audioFile), systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.yellow)
+        let allAudioMissing = !controller.stations.isEmpty
+            && controller.missingAudioIDs.count == controller.stations.count
+            && controller.resolvedRemoteAudioBaseURL == nil
+
+        VStack(alignment: layout.isCompactWidth ? .center : .leading, spacing: 8) {
+            if isMissing || allAudioMissing {
+                let message = allAudioMissing
+                    ? s.noAudioConfiguredBanner
+                    : s.missingAudioLabel(fileName: station.audioFile)
+
+                HStack(spacing: 10) {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.yellow)
+                        .lineLimit(2)
+
+                    SettingsLink {
+                        Text(s.openSettingsCTA)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.link)
+
+                    Link(destination: RadioLinks.audioSetupGuideURL) {
+                        Text(s.setupGuideCTA)
+                            .font(.caption)
+                    }
+                }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
-        } else if let notice = controller.playbackNotice {
-            Label(notice, systemImage: "info.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+            }
+
+            if let notice = controller.playbackNotice {
+                Label(notice, systemImage: "info.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(2)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular, in: .capsule)
+            }
         }
     }
 }
