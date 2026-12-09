@@ -9,8 +9,16 @@ struct IOSStationGridView: View {
     var onOpenTracklist: () -> Void
     var onMetricsChange: (_ leadIn: CGFloat, _ tileHeight: CGFloat) -> Void = { _, _ in }
 
-    @State private var controlsHeight: CGFloat = 44
+    @State private var noticeHeight: CGFloat = 0
     @State private var firstTileHeight: CGFloat = 180
+
+    private var hasNoticeBanner: Bool {
+        controller.playbackNotice != nil && !controller.stations.isEmpty
+    }
+
+    private var currentLeadIn: CGFloat {
+        hasNoticeBanner ? (noticeHeight + 14) : 0
+    }
 
     private var columnCount: Int {
         if contentWidth < 560 { return 2 }
@@ -28,11 +36,19 @@ struct IOSStationGridView: View {
         let s = controller.strings
 
         VStack(alignment: .leading, spacing: 14) {
-            header(strings: s)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-                    controlsHeight = newHeight
-                    onMetricsChange(newHeight + 14, firstTileHeight)
-                }
+            if let notice = controller.playbackNotice, !controller.stations.isEmpty {
+                Label(notice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.yellow)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                        noticeHeight = newHeight
+                        onMetricsChange(newHeight + 14, firstTileHeight)
+                    }
+            }
 
             if controller.libraryError != nil || controller.stations.isEmpty {
                 setupCard(strings: s)
@@ -71,7 +87,7 @@ struct IOSStationGridView: View {
                             },
                             onHeightChange: index == 0 ? { newHeight in
                                 firstTileHeight = newHeight
-                                onMetricsChange(controlsHeight + 14, newHeight)
+                                onMetricsChange(currentLeadIn, newHeight)
                             } : nil
                         )
                     }
@@ -79,28 +95,13 @@ struct IOSStationGridView: View {
             }
         }
         .padding(.horizontal, horizontalPadding)
-    }
-
-    @ViewBuilder
-    private func header(strings s: RadioStrings) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker(s.toolbarPickerLabel, selection: $controller.selectedTab) {
-                ForEach(StationTab.allCases) { tab in
-                    Text(s.tabTitle(tab)).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
-
-            if let notice = controller.playbackNotice, !controller.stations.isEmpty {
-                Label(notice, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onAppear {
+            onMetricsChange(currentLeadIn, firstTileHeight)
+        }
+        .onChange(of: hasNoticeBanner) { _, shown in
+            if !shown {
+                noticeHeight = 0
+                onMetricsChange(0, firstTileHeight)
             }
         }
     }

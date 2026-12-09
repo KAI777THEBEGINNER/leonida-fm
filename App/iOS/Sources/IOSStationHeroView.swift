@@ -32,7 +32,7 @@ struct IOSStationHeroView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, horizontalPadding)
-        .padding(.top, 10)
+        .padding(.top, 18)
         .padding(.bottom, 20)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
             onHeightChange(newHeight)

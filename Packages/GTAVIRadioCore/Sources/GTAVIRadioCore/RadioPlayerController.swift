@@ -168,6 +168,9 @@ public final class RadioPlayerController {
         #if os(iOS)
         let initialLibraryURL = Self.resolveInitialLibraryDirectory(defaults: defaults, fallbackPath: savedPath)
         self.libraryURL = initialLibraryURL
+        if initialLibraryURL.path != savedPath {
+            defaults.set(initialLibraryURL.path, forKey: RadioDefaults.Keys.libraryPath)
+        }
         scope.begin(initialLibraryURL)
         #else
         self.libraryURL = URL(fileURLWithPath: savedPath, isDirectory: true)
@@ -858,6 +861,32 @@ public final class RadioPlayerController {
         nowPlayingBridge.onPreviousStation = { [weak self] in self?.tunePrevious() }
     }
 
+    /// Remaps an iOS app-container `Documents` path whose container UUID rotated on reinstall
+    /// onto `currentDocumentsPath`, preserving any relative subfolder suffix.
+    public static func remapRotatedSandboxDocumentsPath(
+        _ savedPath: String,
+        currentDocumentsPath: String
+    ) -> String {
+        guard savedPath.contains("/Containers/Data/Application/"),
+              let documentsRange = savedPath.range(of: "/Documents") else {
+            return savedPath
+        }
+
+        let afterDocs = String(savedPath[documentsRange.upperBound...])
+        // Only treat exact "/Documents" or "/Documents/..." as the container Documents root.
+        guard afterDocs.isEmpty || afterDocs.hasPrefix("/") else {
+            return savedPath
+        }
+
+        let rel = afterDocs.drop { $0 == "/" }
+        if rel.isEmpty {
+            return currentDocumentsPath
+        }
+        return URL(fileURLWithPath: currentDocumentsPath, isDirectory: true)
+            .appendingPathComponent(String(rel), isDirectory: true)
+            .path
+    }
+
     #if os(iOS)
     private func configureAudioSessionCallbacks() {
         audioSession.configure()
@@ -901,32 +930,38 @@ public final class RadioPlayerController {
         defaults: UserDefaults,
         fallbackPath: String
     ) -> URL {
-        let fallbackURL = URL(fileURLWithPath: fallbackPath, isDirectory: true)
-        guard let bookmark = defaults.data(forKey: RadioDefaults.Keys.libraryBookmark) else {
-            return fallbackURL
+        let currentDocumentsPath = RadioDefaults.defaultLibraryPath
+        let fallbackURL = URL(fileURLWithPath: currentDocumentsPath, isDirectory: true)
+
+        if let bookmark = defaults.data(forKey: RadioDefaults.Keys.libraryBookmark) {
+            var isStale = false
+            // `.withSecurityScope` does not exist on iOS: pass an empty option set.
+            if let resolved = try? URL(
+                resolvingBookmarkData: bookmark,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ), FileManager.default.fileExists(atPath: resolved.path) {
+                if isStale,
+                   let refreshed = try? resolved.bookmarkData(
+                       options: [],
+                       includingResourceValuesForKeys: nil,
+                       relativeTo: nil
+                   ) {
+                    defaults.set(refreshed, forKey: RadioDefaults.Keys.libraryBookmark)
+                }
+                return resolved
+            }
         }
 
-        var isStale = false
-        // `.withSecurityScope` does not exist on iOS: pass an empty option set.
-        guard let resolved = try? URL(
-            resolvingBookmarkData: bookmark,
-            options: [],
-            relativeTo: nil,
-            bookmarkDataIsStale: &isStale
-        ) else {
-            return fallbackURL
+        let remappedPath = remapRotatedSandboxDocumentsPath(
+            fallbackPath,
+            currentDocumentsPath: currentDocumentsPath
+        )
+        if FileManager.default.fileExists(atPath: remappedPath) {
+            return URL(fileURLWithPath: remappedPath, isDirectory: true)
         }
-
-        if isStale,
-           let refreshed = try? resolved.bookmarkData(
-               options: [],
-               includingResourceValuesForKeys: nil,
-               relativeTo: nil
-           ) {
-            defaults.set(refreshed, forKey: RadioDefaults.Keys.libraryBookmark)
-        }
-
-        return resolved
+        return fallbackURL
     }
     #endif
 

@@ -36,7 +36,7 @@ struct IOSMainRadioView: View {
     @State private var topContentInset: CGFloat = 0
     @State private var viewportWidth: CGFloat = 393
     @State private var heroHeight: CGFloat = 320
-    @State private var gridLeadIn: CGFloat = 112
+    @State private var gridLeadIn: CGFloat = 0
     @State private var firstRowTileHeight: CGFloat = 160
 
     private var maxColumnWidth: CGFloat { 820 }
@@ -123,10 +123,18 @@ struct IOSMainRadioView: View {
                 }
                 .ignoresSafeArea()
             }
-            .navigationTitle("Leonida FM")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text("Leonida FM")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundStyle(.white)
+                        .fixedSize()
+                }
+                .sharedBackgroundVisibility(.hidden)
+
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     sortMenu(strings: s)
 
@@ -164,16 +172,29 @@ struct IOSMainRadioView: View {
 
     @ViewBuilder
     private func sortMenu(strings s: RadioStrings) -> some View {
+        let isFilteredOrSorted = controller.selectedTab != .all || controller.sortOrder != .featured
+
         Menu {
-            Picker(s.sortButtonTooltip, selection: $controller.sortOrder) {
-                ForEach(StationSortOrder.allCases) { order in
-                    Text(s.sortOrderTitle(order)).tag(order)
+            Section(s.toolbarPickerLabel) {
+                Picker(s.toolbarPickerLabel, selection: $controller.selectedTab) {
+                    ForEach(StationTab.allCases) { tab in
+                        Text(s.tabTitle(tab)).tag(tab)
+                    }
                 }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.inline)
+
+            Section(s.sortButtonTooltip) {
+                Picker(s.sortButtonTooltip, selection: $controller.sortOrder) {
+                    ForEach(StationSortOrder.allCases) { order in
+                        Text(s.sortOrderTitle(order)).tag(order)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(controller.sortOrder == .alphabetical ? Color.pink : Color.primary)
+                .foregroundStyle(isFilteredOrSorted ? Color.pink : Color.primary)
         }
         .menuIndicator(.hidden)
         .accessibilityLabel(s.sortButtonTooltip)

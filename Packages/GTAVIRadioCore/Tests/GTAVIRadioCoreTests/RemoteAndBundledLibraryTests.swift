@@ -339,4 +339,26 @@ final class RemoteAudioSettingsTests: XCTestCase {
             "http://192.168.1.10:8080/radio"
         )
     }
+
+    func testRemapRotatedSandboxDocumentsPathHandlesRootAndSubfolderOnly() {
+        let liveDocs = "/var/mobile/Containers/Data/Application/NEW-UUID-9999/Documents"
+
+        let oldDocs = "/private/var/mobile/Containers/Data/Application/OLD-UUID-1111/Documents"
+        XCTAssertEqual(
+            RadioPlayerController.remapRotatedSandboxDocumentsPath(oldDocs, currentDocumentsPath: liveDocs),
+            liveDocs
+        )
+
+        let oldSubdir = "/var/mobile/Containers/Data/Application/OLD-UUID-1111/Documents/GTA VI 电台"
+        XCTAssertEqual(
+            RadioPlayerController.remapRotatedSandboxDocumentsPath(oldSubdir, currentDocumentsPath: liveDocs),
+            liveDocs + "/GTA VI 电台"
+        )
+
+        let macPath = "/Users/example/Music/Leonida FM"
+        XCTAssertEqual(
+            RadioPlayerController.remapRotatedSandboxDocumentsPath(macPath, currentDocumentsPath: liveDocs),
+            macPath
+        )
+    }
 }
