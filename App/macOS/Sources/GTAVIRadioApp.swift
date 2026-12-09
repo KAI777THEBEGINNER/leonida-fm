@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct GTAVIRadioApp: App {
     @State private var controller = RadioPlayerController()
+    @State private var showLaunchSplash = true
 
     init() {
         HeroFontCatalog.shared.registerBundledFonts()
@@ -16,6 +17,13 @@ struct GTAVIRadioApp: App {
 
         WindowGroup("Leonida FM") {
             MainRadioView(controller: controller)
+                .overlay {
+                    if showLaunchSplash {
+                        LaunchSplashView {
+                            showLaunchSplash = false
+                        }
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     HeroFontCatalog.shared.refreshSystemFonts()
                 }

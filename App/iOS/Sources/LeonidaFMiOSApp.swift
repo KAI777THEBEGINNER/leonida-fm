@@ -5,6 +5,7 @@ import SwiftUI
 struct LeonidaFMiOSApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller = RadioPlayerController()
+    @State private var showLaunchSplash = true
 
     init() {
         HeroFontCatalog.shared.registerBundledFonts()
@@ -14,6 +15,13 @@ struct LeonidaFMiOSApp: App {
     var body: some Scene {
         WindowGroup {
             IOSMainRadioView(controller: controller)
+                .overlay {
+                    if showLaunchSplash {
+                        LaunchSplashView {
+                            showLaunchSplash = false
+                        }
+                    }
+                }
                 .preferredColorScheme(.dark)
         }
         .onChange(of: scenePhase) { _, phase in

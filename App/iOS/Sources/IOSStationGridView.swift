@@ -26,7 +26,7 @@ struct IOSStationGridView: View {
         return 4
     }
 
-    private var gridSpacing: CGFloat { 12 }
+    private var gridSpacing: CGFloat { 14 }
 
     private var columns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: gridSpacing), count: columnCount)
@@ -55,7 +55,7 @@ struct IOSStationGridView: View {
             } else if controller.visibleStations.isEmpty {
                 emptyFilterCard(strings: s)
             } else {
-                LazyVGrid(columns: columns, spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(Array(controller.visibleStations.enumerated()), id: \.element.id) { index, station in
                         IOSStationTileView(
                             station: station,
@@ -206,22 +206,30 @@ private struct IOSStationTileView: View {
     let onOpenTracklist: () -> Void
     var onHeightChange: ((CGFloat) -> Void)? = nil
 
-    private var cardShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-    }
-
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        VStack(alignment: .leading, spacing: 8) {
             Button(action: onPlayOrPause) {
-                VStack(alignment: .leading, spacing: 8) {
-                    IOSStationLogoView(url: logoURL, cornerRadius: 13, monogram: monogram)
-                        .opacity(isMissingAudio ? 0.55 : 1.0)
-                        .overlay(alignment: .bottomLeading) {
-                            logoOverlay
-                                .padding(7)
-                        }
+                IOSStationLogoView(url: logoURL, cornerRadius: 14, monogram: monogram)
+                    .opacity(isMissingAudio ? 0.55 : 1.0)
+                    .overlay(alignment: .bottomLeading) {
+                        logoOverlay
+                            .padding(8)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(isActive ? Color.pink.opacity(0.92) : Color.clear, lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                    .shadow(color: .black.opacity(isActive ? 0.36 : 0.22), radius: 8, y: 4)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                        onHeightChange?(newHeight)
+                    }
+            }
+            .buttonStyle(.plain)
 
-                    VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: 6) {
+                    Button(action: onPlayOrPause) {
                         HStack(spacing: 5) {
                             Text(strings.stationName(for: station))
                                 .font(.subheadline.weight(isActive ? .semibold : .medium))
@@ -235,7 +243,16 @@ private struct IOSStationTileView: View {
                                     .symbolEffect(.variableColor.iterative, isActive: true)
                             }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
+                    starButton
+                }
+
+                Button(action: onPlayOrPause) {
+                    Group {
                         if let liveTrack {
                             TrackLineText(
                                 track: liveTrack,
@@ -251,30 +268,11 @@ private struct IOSStationTileView: View {
                                 .lineLimit(1)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .padding(9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    ZStack {
-                        cardShape.fill(.ultraThinMaterial)
-                        cardShape.fill(Color.black.opacity(0.32))
-                    }
-                )
-                .overlay {
-                    cardShape.strokeBorder(
-                        isActive ? Color.pink.opacity(0.92) : Color.white.opacity(0.14),
-                        lineWidth: isActive ? 2 : 1
-                    )
-                }
-                .contentShape(cardShape)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-
-            starButton
-                .padding(6)
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-            onHeightChange?(newHeight)
         }
         .contextMenu {
             Button {
@@ -312,14 +310,10 @@ private struct IOSStationTileView: View {
     private var starButton: some View {
         Button(action: onToggleStar) {
             Image(systemName: isStarred ? "star.fill" : "star")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(isStarred ? Color.yellow : Color.white.opacity(0.92))
-                .frame(width: 28, height: 28)
-                .background(Color.black.opacity(0.45), in: Circle())
-                .overlay {
-                    Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
-                }
-                .contentShape(Circle())
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isStarred ? Color.yellow : Color.white.opacity(0.45))
+                .frame(width: 28, height: 24, alignment: .trailing)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isStarred ? strings.removeFromLiked : strings.addToLiked)

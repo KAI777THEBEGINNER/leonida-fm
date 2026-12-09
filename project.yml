@@ -63,7 +63,9 @@ targets:
       - path: App/macOS/Sources/TrackLineText.swift
       - path: App/macOS/Sources/HeroFontCatalog.swift
       - path: App/macOS/Sources/HeroTitleView.swift
+      - path: App/macOS/Sources/LaunchSplashView.swift
       - path: App/macOS/Resources/AppIcon.icon
+      - path: App/macOS/Resources/LaunchAssets.xcassets
       - path: App/macOS/Resources/Fonts
         type: folder
         buildPhase: resources
