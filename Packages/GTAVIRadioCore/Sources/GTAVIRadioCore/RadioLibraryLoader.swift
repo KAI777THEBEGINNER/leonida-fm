@@ -47,13 +47,13 @@ public enum RadioLibraryError: LocalizedError, Sendable {
         case (.en, .directoryNotFound(let path)):
             return "Library folder not found: \(path)"
         case (.en, .manifestNotFound(let path)):
-            return "Missing metadata/manifest.json (\(path)). Run the metadata sync script or choose the \"GTA VI 电台\" folder in Settings."
+            return "Missing metadata/manifest.json (\(path)). Choose your radio library folder in Settings, or copy the \"GTA VI 电台\" folder into Leonida FM on your iPhone."
         case (.en, .invalidManifest(let detail)):
             return "Corrupted station metadata: \(detail)"
         case (.zhHans, .directoryNotFound(let path)):
             return "未找到电台目录：\(path)"
         case (.zhHans, .manifestNotFound(let path)):
-            return "目录中缺少 metadata/manifest.json（\(path)）。请先运行元数据同步脚本或在设置中选择「GTA VI 电台」目录。"
+            return "目录中缺少 metadata/manifest.json（\(path)）。请在设置中选择电台目录，或将「GTA VI 电台」目录拷贝到本应用文件夹。"
         case (.zhHans, .invalidManifest(let detail)):
             return "电台元数据损坏：\(detail)"
         }
@@ -78,13 +78,12 @@ public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
             throw RadioLibraryError.directoryNotFound(directoryURL.path)
         }
 
-        let manifestURL = directoryURL
-            .appendingPathComponent("metadata", isDirectory: true)
-            .appendingPathComponent("manifest.json", isDirectory: false)
-        guard fm.fileExists(atPath: manifestURL.path) else {
-            throw RadioLibraryError.manifestNotFound(manifestURL.path)
-        }
+        // Accept either the library root itself or a parent folder that contains exactly one
+        // (or the first valid) library child — e.g. dropping `GTA VI 电台/` straight into
+        // iOS Files → On My iPhone → Leonida FM, which lands in .../Documents/GTA VI 电台.
+        let resolvedDirectoryURL = try Self.resolveLibraryDirectory(from: directoryURL, fileManager: fm)
 
+        let manifestURL = Self.manifestURL(in: resolvedDirectoryURL)
         let data: Data
         let manifest: RadioManifest
         do {
@@ -96,17 +95,52 @@ public struct LocalDirectoryLibraryLoader: RadioLibraryLoading {
 
         var missing: Set<String> = []
         for station in manifest.stations {
-            let audioPath = directoryURL.appendingPathComponent(station.audioFile).path
+            let audioPath = resolvedDirectoryURL.appendingPathComponent(station.audioFile).path
             if !fm.fileExists(atPath: audioPath) {
                 missing.insert(station.id)
             }
         }
 
         return LoadedRadioLibrary(
-            directoryURL: directoryURL,
+            directoryURL: resolvedDirectoryURL,
             manifest: manifest,
             stations: manifest.stations,
             missingAudioIDs: missing
         )
+    }
+
+    static func manifestURL(in directoryURL: URL) -> URL {
+        directoryURL
+            .appendingPathComponent("metadata", isDirectory: true)
+            .appendingPathComponent("manifest.json", isDirectory: false)
+    }
+
+    /// Returns `directoryURL` when it holds `metadata/manifest.json`, otherwise the deterministically
+    /// first immediate child directory that does (hidden directories are ignored).
+    static func resolveLibraryDirectory(from directoryURL: URL, fileManager fm: FileManager) throws -> URL {
+        if fm.fileExists(atPath: manifestURL(in: directoryURL).path) {
+            return directoryURL
+        }
+
+        let children = (try? fm.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+
+        let sortedChildren = children.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+
+        for child in sortedChildren {
+            var childIsDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: child.path, isDirectory: &childIsDirectory),
+                  childIsDirectory.boolValue else { continue }
+            if fm.fileExists(atPath: manifestURL(in: child).path) {
+                return child
+            }
+        }
+
+        throw RadioLibraryError.manifestNotFound(manifestURL(in: directoryURL).path)
     }
 }

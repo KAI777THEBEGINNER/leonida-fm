@@ -280,13 +280,22 @@ public enum HeroFontStyle: String, CaseIterable, Codable, Identifiable, Sendable
 
 public enum RadioDefaults {
     public static var defaultLibraryPath: String {
-        FileManager.default.homeDirectoryForCurrentUser
+        #if os(iOS)
+        // On iOS the app's Documents folder is visible in Files → On My iPhone → Leonida FM,
+        // so the archive can be dropped in without a folder picker round trip.
+        // (`homeDirectoryForCurrentUser` is macOS-only, hence the NSHomeDirectory fallback.)
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path
+            ?? (NSHomeDirectory() as NSString).appendingPathComponent("Documents")
+        #else
+        return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Music/Leonida FM", isDirectory: true)
             .path
+        #endif
     }
 
     public enum Keys {
         public static let libraryPath = "gta_vi_radio.library_path"
+        public static let libraryBookmark = "gta_vi_radio.library_bookmark"
         public static let volume = "gta_vi_radio.volume"
         public static let isMuted = "gta_vi_radio.is_muted"
         public static let grainLevel = "gta_vi_radio.grain_level"

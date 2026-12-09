@@ -95,6 +95,12 @@ public final class RadioPlayerController {
     private let nowPlayingBridge: NowPlayingBridge
     private let player: AVPlayer
 
+    #if os(iOS)
+    private let audioSession: AudioSessionCoordinator
+    private let securityScope: LibrarySecurityScope
+    private var shouldResumeAfterInterruption = false
+    #endif
+
     private var tuneGeneration: UInt64 = 0
     private var fadeTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
@@ -119,8 +125,20 @@ public final class RadioPlayerController {
         self.player = AVPlayer()
         self.player.automaticallyWaitsToMinimizeStalling = false
 
+        #if os(iOS)
+        self.audioSession = AudioSessionCoordinator()
+        let scope = LibrarySecurityScope()
+        self.securityScope = scope
+        #endif
+
         let savedPath = defaults.string(forKey: RadioDefaults.Keys.libraryPath) ?? RadioDefaults.defaultLibraryPath
+        #if os(iOS)
+        let initialLibraryURL = Self.resolveInitialLibraryDirectory(defaults: defaults, fallbackPath: savedPath)
+        self.libraryURL = initialLibraryURL
+        scope.begin(initialLibraryURL)
+        #else
         self.libraryURL = URL(fileURLWithPath: savedPath, isDirectory: true)
+        #endif
 
         if let rawTab = defaults.string(forKey: RadioDefaults.Keys.selectedTab),
            let tab = StationTab(rawValue: rawTab) {
@@ -139,7 +157,11 @@ public final class RadioPlayerController {
         if defaults.object(forKey: RadioDefaults.Keys.volume) != nil {
             self.volume = min(1.0, max(0.0, defaults.float(forKey: RadioDefaults.Keys.volume)))
         } else {
+            #if os(iOS)
+            self.volume = 1.0
+            #else
             self.volume = 0.85
+            #endif
         }
 
         self.isMuted = defaults.bool(forKey: RadioDefaults.Keys.isMuted)
@@ -172,11 +194,20 @@ public final class RadioPlayerController {
         }
 
         configureNowPlayingCallbacks()
+        #if os(iOS)
+        configureAudioSessionCallbacks()
+        #endif
         startClockLoop()
 
         if autoLoad {
             loadLibrary(from: libraryURL)
         }
+    }
+
+    deinit {
+        #if os(iOS)
+        securityScope.stop()
+        #endif
     }
 
     public var visibleStations: [Station] {
@@ -231,46 +262,89 @@ public final class RadioPlayerController {
         libraryURL = directoryURL
         do {
             let loaded = try loader.load(from: directoryURL)
-            library = loaded
-            stations = loaded.stations
-            missingAudioIDs = loaded.missingAudioIDs
-            lastLibraryError = nil
-            lastMissingAudioStation = nil
-            libraryError = nil
-            playbackNotice = nil
-
-            let savedStationID = defaults.string(forKey: RadioDefaults.Keys.lastStationID)
-            if let activeID = activeStation?.id,
-               let refreshed = loaded.stations.first(where: { $0.id == activeID }) {
-                activeStation = refreshed
-            } else if let savedStationID,
-                      let saved = loaded.stations.first(where: { $0.id == savedStationID }) {
-                activeStation = saved
-            } else {
-                activeStation = loaded.stations.first
-            }
-
-            if isPlaying, let current = activeStation {
-                tune(to: current, fireBurst: false)
-            } else {
-                updateNowPlaying(force: true)
-            }
+            applyLoadedLibrary(loaded)
         } catch {
-            library = nil
-            stations = []
-            missingAudioIDs = []
-            lastMissingAudioStation = nil
-            pause(immediate: true)
-            activeStation = nil
-            if let libErr = error as? RadioLibraryError {
-                lastLibraryError = libErr
-                libraryError = libErr.localizedMessage(in: resolvedLanguage)
-            } else {
-                lastLibraryError = nil
-                libraryError = error.localizedDescription
+            applyLibraryLoadError(error)
+        }
+    }
+
+    public func reloadLibrary() {
+        loadLibrary(from: libraryURL)
+    }
+
+    /// Applies a user-picked radio library folder.
+    ///
+    /// Validates the folder before mutating active library state or overwriting a working
+    /// security-scoped bookmark, so picking an unrelated directory never destroys a working library.
+    public func selectLibraryFolder(_ url: URL) {
+        #if os(iOS)
+        let alreadyScoped = securityScope.isHolding(url)
+        let didStartTemp = alreadyScoped ? false : url.startAccessingSecurityScopedResource()
+        do {
+            let loaded = try loader.load(from: url)
+            securityScope.adopt(url, acquiredInCaller: didStartTemp)
+            persistLibraryBookmark(for: url)
+            libraryURL = url
+            applyLoadedLibrary(loaded)
+        } catch {
+            if didStartTemp {
+                url.stopAccessingSecurityScopedResource()
             }
+            if library == nil {
+                libraryURL = url
+                applyLibraryLoadError(error)
+            } else {
+                playbackNotice = (error as? RadioLibraryError)?.localizedMessage(in: resolvedLanguage)
+                    ?? error.localizedDescription
+            }
+        }
+        #else
+        loadLibrary(from: url)
+        #endif
+    }
+
+    private func applyLoadedLibrary(_ loaded: LoadedRadioLibrary) {
+        library = loaded
+        stations = loaded.stations
+        missingAudioIDs = loaded.missingAudioIDs
+        lastLibraryError = nil
+        lastMissingAudioStation = nil
+        libraryError = nil
+        playbackNotice = nil
+
+        let savedStationID = defaults.string(forKey: RadioDefaults.Keys.lastStationID)
+        if let activeID = activeStation?.id,
+           let refreshed = loaded.stations.first(where: { $0.id == activeID }) {
+            activeStation = refreshed
+        } else if let savedStationID,
+                  let saved = loaded.stations.first(where: { $0.id == savedStationID }) {
+            activeStation = saved
+        } else {
+            activeStation = loaded.stations.first
+        }
+
+        if isPlaying, let current = activeStation {
+            tune(to: current, fireBurst: false)
+        } else {
             updateNowPlaying(force: true)
         }
+    }
+
+    private func applyLibraryLoadError(_ error: Error) {
+        library = nil
+        stations = []
+        missingAudioIDs = []
+        lastMissingAudioStation = nil
+        pause(immediate: true)
+        activeStation = nil
+        if let libErr = error as? RadioLibraryError {
+            lastLibraryError = libErr
+            libraryError = libErr.localizedMessage(in: resolvedLanguage)
+        } else {
+            lastLibraryError = nil
+            libraryError = error.localizedDescription
+        }
+        updateNowPlaying(force: true)
     }
 
     public func tune(to station: Station, fireBurst: Bool = true) {
@@ -304,6 +378,18 @@ public final class RadioPlayerController {
             updateNowPlaying(force: true)
             return
         }
+
+        #if os(iOS)
+        shouldResumeAfterInterruption = false
+        guard audioSession.activate() else {
+            player.pause()
+            player.volume = 0
+            isPlaying = false
+            noiseSynthesizer.stopImmediately()
+            updateNowPlaying(force: true)
+            return
+        }
+        #endif
 
         let shouldFadeOutOutgoing = fireBurst && hadAudibleAudio
         let outgoingFadeSeconds = shouldFadeOutOutgoing ? 0.22 : 0.0
@@ -402,6 +488,10 @@ public final class RadioPlayerController {
     }
 
     public func play() {
+        #if os(iOS)
+        shouldResumeAfterInterruption = false
+        guard audioSession.activate() else { return }
+        #endif
         if let station = activeStation {
             tune(to: station, fireBurst: true)
         } else if let fallback = visibleStations.first ?? stations.first {
@@ -410,10 +500,13 @@ public final class RadioPlayerController {
     }
 
     public func pause() {
-        pause(immediate: false)
+        #if os(iOS)
+        shouldResumeAfterInterruption = false
+        #endif
+        pause(immediate: false, deactivateSession: true)
     }
 
-    private func pause(immediate: Bool) {
+    private func pause(immediate: Bool, deactivateSession: Bool = true) {
         let wasAudible = !immediate
             && ((player.rate > 0 && player.volume > 0.001 && !isMuted)
                 || (isPlaying && grainLevel != .off && !isMuted))
@@ -433,6 +526,11 @@ public final class RadioPlayerController {
             player.pause()
             player.volume = 0
             noiseSynthesizer.stopImmediately()
+            #if os(iOS)
+            if deactivateSession {
+                audioSession.deactivate()
+            }
+            #endif
             return
         }
 
@@ -460,6 +558,11 @@ public final class RadioPlayerController {
             self.player.pause()
             self.player.volume = 0
             self.noiseSynthesizer.stopImmediately()
+            #if os(iOS)
+            if deactivateSession {
+                self.audioSession.deactivate()
+            }
+            #endif
             self.fadeTask = nil
         }
     }
@@ -589,6 +692,78 @@ public final class RadioPlayerController {
         nowPlayingBridge.onPreviousStation = { [weak self] in self?.tunePrevious() }
     }
 
+    #if os(iOS)
+    private func configureAudioSessionCallbacks() {
+        audioSession.configure()
+
+        audioSession.onInterruptionBegan = { [weak self] in
+            guard let self else { return }
+            // Only schedule a resume when the radio was actually on air.
+            self.shouldResumeAfterInterruption = self.isPlaying
+            // Keep the session inactive via system interruption rather than explicitly calling
+            // `deactivate()` during the interruption.
+            self.pause(immediate: true, deactivateSession: false)
+        }
+
+        audioSession.onInterruptionEnded = { [weak self] shouldResume in
+            guard let self else { return }
+            let wantsResume = self.shouldResumeAfterInterruption
+            self.shouldResumeAfterInterruption = false
+            if shouldResume && wantsResume {
+                self.play()
+            }
+        }
+
+        audioSession.onOutputDeviceUnavailable = { [weak self] in
+            guard let self, self.isPlaying else { return }
+            self.shouldResumeAfterInterruption = false
+            self.pause(immediate: true, deactivateSession: true)
+        }
+    }
+
+    private func persistLibraryBookmark(for url: URL) {
+        // `.withSecurityScope` does not exist on iOS: pass an empty option set.
+        guard let bookmark = try? url.bookmarkData(
+            options: [],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) else { return }
+        defaults.set(bookmark, forKey: RadioDefaults.Keys.libraryBookmark)
+    }
+
+    private static func resolveInitialLibraryDirectory(
+        defaults: UserDefaults,
+        fallbackPath: String
+    ) -> URL {
+        let fallbackURL = URL(fileURLWithPath: fallbackPath, isDirectory: true)
+        guard let bookmark = defaults.data(forKey: RadioDefaults.Keys.libraryBookmark) else {
+            return fallbackURL
+        }
+
+        var isStale = false
+        // `.withSecurityScope` does not exist on iOS: pass an empty option set.
+        guard let resolved = try? URL(
+            resolvingBookmarkData: bookmark,
+            options: [],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        ) else {
+            return fallbackURL
+        }
+
+        if isStale,
+           let refreshed = try? resolved.bookmarkData(
+               options: [],
+               includingResourceValuesForKeys: nil,
+               relativeTo: nil
+           ) {
+            defaults.set(refreshed, forKey: RadioDefaults.Keys.libraryBookmark)
+        }
+
+        return resolved
+    }
+    #endif
+
     private func refreshLocalizedMessages() {
         if let lastLibraryError {
             libraryError = lastLibraryError.localizedMessage(in: resolvedLanguage)
@@ -617,3 +792,54 @@ public final class RadioPlayerController {
         )
     }
 }
+
+#if os(iOS)
+/// Holds the currently security-scoped library folder outside the `@Observable` surface so
+/// `RadioPlayerController.deinit` can release it without touching actor-isolated state.
+final class LibrarySecurityScope: @unchecked Sendable {
+    private let lock = NSLock()
+    private var activeURL: URL?
+
+    func isHolding(_ url: URL) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeURL?.standardizedFileURL == url.standardizedFileURL
+    }
+
+    /// Starts access to `url`, releasing any previously held scope first.
+    @discardableResult
+    func begin(_ url: URL) -> Bool {
+        if isHolding(url) {
+            return true
+        }
+        let started = url.startAccessingSecurityScopedResource()
+        adopt(url, acquiredInCaller: started)
+        return started
+    }
+
+    /// Adopts an already-validated security scope without double-starting it, releasing any prior URL.
+    func adopt(_ url: URL, acquiredInCaller: Bool) {
+        lock.lock()
+        let previous = activeURL
+        if previous?.standardizedFileURL == url.standardizedFileURL {
+            lock.unlock()
+            if acquiredInCaller {
+                url.stopAccessingSecurityScopedResource()
+            }
+            return
+        }
+        activeURL = acquiredInCaller ? url : nil
+        lock.unlock()
+
+        previous?.stopAccessingSecurityScopedResource()
+    }
+
+    func stop() {
+        lock.lock()
+        let url = activeURL
+        activeURL = nil
+        lock.unlock()
+        url?.stopAccessingSecurityScopedResource()
+    }
+}
+#endif

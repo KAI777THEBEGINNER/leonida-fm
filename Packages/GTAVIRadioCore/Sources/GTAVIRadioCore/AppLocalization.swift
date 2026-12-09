@@ -238,9 +238,15 @@ public struct RadioStrings: Equatable, Sendable {
     }
 
     public var emptyLikedDescription: String {
-        isEnglish
+        #if os(iOS)
+        return isEnglish
+            ? "Tap the star on any station card or in the player sheet to add it to Liked."
+            : "点击电台卡片右上角星标或播放器里的星标按钮即可收藏频道。"
+        #else
+        return isEnglish
             ? "Hover a station cover and click the star, or press ⌘D to add the current station."
             : "悬停电台封面点击右上角星标，或使用 ⌘D 收藏当前频道。"
+        #endif
     }
 
     public var emptyGenericTitle: String {
@@ -319,6 +325,40 @@ public struct RadioStrings: Equatable, Sendable {
 
     public var settingsChooseFolderButton: String {
         isEnglish ? "Choose Folder…" : "更换目录…"
+    }
+
+    // MARK: - iOS Library & Playback
+
+    public var iosFilesHint: String {
+        isEnglish
+            ? "Drop your radio folder into Files → On My iPhone → Leonida FM, or pick any folder below."
+            : "可将电台目录拖放至「文件 → 我的 iPhone → Leonida FM」，或在下方直接选取任意目录。"
+    }
+
+    public var audioOutputTitle: String {
+        isEnglish ? "Audio Output" : "音频输出"
+    }
+
+    public var reloadLibrary: String {
+        isEnglish ? "Reload Library" : "重新扫描目录"
+    }
+
+    public var done: String {
+        isEnglish ? "Done" : "完成"
+    }
+
+    public func libraryStatusLoaded(count: Int) -> String {
+        isEnglish ? "\(count) stations ready" : "已就绪 \(count) 个电台"
+    }
+
+    public var iosPricedownUnavailableNote: String {
+        isEnglish
+            ? "Pricedown is desktop-only licensed and is not bundled, so the title falls back to a bold condensed system face on iPhone."
+            : "Pricedown 仅限桌面授权、未随包内置，iPhone 上将以超粗紧凑系统字体兜底显示。"
+    }
+
+    public var iosPricedownDetected: String {
+        isEnglish ? "Pricedown detected on this device" : "已检测到本机 Pricedown 字体"
     }
 
     // MARK: - NSOpenPanel

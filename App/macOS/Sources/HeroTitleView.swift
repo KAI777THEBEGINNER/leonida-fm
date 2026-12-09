@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import CoreText
 import SwiftUI
 
@@ -80,6 +84,7 @@ struct HeroTitleView: View {
         }
         if spec.usesFallbackCondensedBlack {
             let condensedSize = (fontSize * 0.90).rounded()
+            #if canImport(AppKit)
             let baseDesc = NSFont.systemFont(ofSize: condensedSize, weight: .black).fontDescriptor
             let condensedDesc = baseDesc.addingAttributes([
                 .traits: [
@@ -90,8 +95,22 @@ struct HeroTitleView: View {
             let font = NSFont(descriptor: condensedDesc, size: condensedSize)
                 ?? NSFont.systemFont(ofSize: condensedSize, weight: .black)
             return font as CTFont
+            #elseif canImport(UIKit)
+            let baseDesc = UIFont.systemFont(ofSize: condensedSize, weight: .black).fontDescriptor
+            let condensedDesc = baseDesc.addingAttributes([
+                .traits: [
+                    UIFontDescriptor.TraitKey.weight: UIFont.Weight.black.rawValue,
+                    UIFontDescriptor.TraitKey.width: -0.25,
+                ]
+            ])
+            return UIFont(descriptor: condensedDesc, size: condensedSize) as CTFont
+            #endif
         }
+        #if canImport(AppKit)
         return NSFont.systemFont(ofSize: fontSize, weight: .bold) as CTFont
+        #elseif canImport(UIKit)
+        return UIFont.systemFont(ofSize: fontSize, weight: .bold) as CTFont
+        #endif
     }
 
     private static func makeLine(for string: String, ctFont: CTFont) -> CTLine {
