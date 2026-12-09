@@ -5,12 +5,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DERIVED_DATA="${DERIVED_DATA:-/tmp/gtaviradio-xcode-derived}"
 PKG_CACHE="${PKG_CACHE:-/tmp/gtaviradio-pkg-cache}"
 BUILD_DIR="$ROOT_DIR/build"
+SPM_PKGS="${SPM_PKGS:-/tmp/gtaviradio-spm-pkgs}"
 
 export HOME="${HOME_OVERRIDE:-/tmp/swift-home}"
 export TMPDIR="${TMPDIR_OVERRIDE:-/tmp/swift-tmp}"
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/clang-cache}"
 export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
-mkdir -p "$HOME" "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$DERIVED_DATA" "$PKG_CACHE" "$BUILD_DIR"
+mkdir -p "$HOME" "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$DERIVED_DATA" "$PKG_CACHE" "$BUILD_DIR" "$SPM_PKGS"
 
 echo "Generating Xcode project with xcodegen..."
 xcodegen generate --spec "$ROOT_DIR/project.yml" --project "$ROOT_DIR"
@@ -22,7 +23,7 @@ xcodebuild \
   -configuration Release \
   -destination 'platform=macOS' \
   -derivedDataPath "$DERIVED_DATA" \
-  -clonedSourcePackagesDirPath /tmp/gtaviradio-spm-pkgs \
+  -clonedSourcePackagesDirPath "$SPM_PKGS" \
   -packageCachePath "$PKG_CACHE" \
   -IDEPackageSupportDisableManifestSandbox=YES \
   CODE_SIGN_IDENTITY="-" \

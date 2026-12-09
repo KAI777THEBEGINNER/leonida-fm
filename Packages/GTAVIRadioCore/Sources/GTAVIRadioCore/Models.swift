@@ -306,5 +306,6 @@ public enum RadioDefaults {
         public static let starredStationIDs = "gta_vi_radio.starred_station_ids"
         public static let language = "gta_vi_radio.language"
         public static let heroFontStyle = "gta_vi_radio.hero_font_style"
+        public static let remoteAudioBaseURL = "gta_vi_radio.remote_audio_base_url"
     }
 }

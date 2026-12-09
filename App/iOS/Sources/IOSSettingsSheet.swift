@@ -7,6 +7,7 @@ struct IOSSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showFolderPicker = false
+    @State private var remoteURLInput: String = ""
 
     private var fontCatalog: HeroFontCatalog { HeroFontCatalog.shared }
 
@@ -66,6 +67,13 @@ struct IOSSettingsSheet: View {
                 }
 
                 Section(s.settingsLibrarySection) {
+                    LabeledContent(s.settingsAudioSourceLabel) {
+                        Text(audioSourceStatus(strings: s))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+
                     LabeledContent(s.settingsLibraryFolderLabel) {
                         Text(currentFolderPath)
                             .font(.caption)
@@ -89,6 +97,46 @@ struct IOSSettingsSheet: View {
                         showFolderPicker = true
                     } label: {
                         Label(s.chooseLibraryFolderCTA, systemImage: "folder")
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(s.settingsRemoteAudioLabel)
+                            .font(.subheadline)
+
+                        HStack(spacing: 8) {
+                            TextField(s.settingsRemoteAudioPlaceholder, text: $remoteURLInput)
+                                .textFieldStyle(.roundedBorder)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.done)
+                                .onSubmit { applyRemoteURL() }
+
+                            Button(s.settingsApplyButton) {
+                                applyRemoteURL()
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!isRemoteInputDirty)
+
+                            Button(s.settingsClearButton) {
+                                remoteURLInput = ""
+                                controller.applyRemoteAudioBaseURL("")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(controller.remoteAudioBaseURLString.isEmpty)
+                        }
+
+                        if isRemoteInputInvalid {
+                            Text(s.settingsRemoteAudioInvalidHint)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(s.settingsRemoteAudioHint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     Text(s.iosFilesHint)
@@ -117,12 +165,49 @@ struct IOSSettingsSheet: View {
         .onAppear {
             fontCatalog.registerBundledFonts()
             fontCatalog.refreshSystemFonts()
+            remoteURLInput = controller.remoteAudioBaseURLString
+        }
+        .onChange(of: controller.remoteAudioBaseURLString) { _, newValue in
+            remoteURLInput = newValue
         }
         .preferredColorScheme(.dark)
     }
 
     private var currentFolderPath: String {
         controller.library?.directoryURL.path ?? controller.libraryURL.path
+    }
+
+    private var trimmedRemoteInput: String {
+        remoteURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isRemoteInputDirty: Bool {
+        trimmedRemoteInput != controller.remoteAudioBaseURLString
+    }
+
+    private var isRemoteInputInvalid: Bool {
+        let trimmed = trimmedRemoteInput
+        guard !trimmed.isEmpty else { return false }
+        return RadioPlayerController.validatedRemoteAudioBaseURL(from: trimmed) == nil
+    }
+
+    private func applyRemoteURL() {
+        guard !isRemoteInputInvalid else { return }
+        IOSHaptics.lightImpact()
+        controller.applyRemoteAudioBaseURL(remoteURLInput)
+    }
+
+    private func audioSourceStatus(strings s: RadioStrings) -> String {
+        let total = controller.stations.count
+        let localReady = max(0, total - controller.missingAudioIDs.count)
+
+        if controller.resolvedRemoteAudioBaseURL != nil {
+            return s.settingsSourceStatusRemote
+        }
+        if total > 0 && localReady > 0 {
+            return s.settingsSourceStatusLocal(ready: localReady, total: total)
+        }
+        return s.settingsSourceStatusMetadataOnly
     }
 
     @ViewBuilder

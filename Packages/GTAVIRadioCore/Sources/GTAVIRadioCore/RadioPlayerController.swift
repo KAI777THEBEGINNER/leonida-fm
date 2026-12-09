@@ -80,6 +80,29 @@ public final class RadioPlayerController {
         }
     }
 
+    /// Raw user input from Settings. Empty string means "local files only".
+    public var remoteAudioBaseURLString: String {
+        didSet {
+            defaults.set(remoteAudioBaseURLString, forKey: RadioDefaults.Keys.remoteAudioBaseURL)
+        }
+    }
+
+    /// Validated remote root used for streaming; `nil` for invalid or empty input.
+    public var resolvedRemoteAudioBaseURL: URL? {
+        Self.validatedRemoteAudioBaseURL(from: remoteAudioBaseURLString)
+    }
+
+    /// Shared validation so Settings can flag bad input before it is applied.
+    public nonisolated static func validatedRemoteAudioBaseURL(from raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     public var resolvedLanguage: ResolvedLanguage {
         language.resolve()
     }
@@ -94,6 +117,7 @@ public final class RadioPlayerController {
     private let noiseSynthesizer: RadioNoiseSynthesizer
     private let nowPlayingBridge: NowPlayingBridge
     private let player: AVPlayer
+    private let bundledMetadataURL: URL?
 
     #if os(iOS)
     private let audioSession: AudioSessionCoordinator
@@ -106,24 +130,33 @@ public final class RadioPlayerController {
     private var clockTask: Task<Void, Never>?
     private var timeObserverToken: Any?
     private var endObserver: NSObjectProtocol?
+    private var itemFailureObserver: NSObjectProtocol?
+    private var itemStatusObservation: NSKeyValueObservation?
     private var lastSkipTimestamp: TimeInterval = 0
     private var lastPublishedTrackKey: String?
     private var lastLibraryError: RadioLibraryError?
     private var lastMissingAudioStation: Station?
+    private var lastFailedRemoteStation: Station?
+    private var lastFailedRemoteDetail: String?
 
     public init(
         defaults: UserDefaults = .standard,
         loader: any RadioLibraryLoading = LocalDirectoryLibraryLoader(),
-        autoLoad: Bool = true
+        autoLoad: Bool = true,
+        bundledMetadataURL: URL? = Bundle.main.resourceURL?
+            .appendingPathComponent("BundledMetadata", isDirectory: true)
     ) {
         self.defaults = defaults
         self.loader = loader
+        self.bundledMetadataURL = bundledMetadataURL
         self.favoritesStore = StationFavoritesStore(defaults: defaults)
         self.starredStationIDs = favoritesStore.starredIDs
         self.noiseSynthesizer = RadioNoiseSynthesizer()
         self.nowPlayingBridge = NowPlayingBridge()
         self.player = AVPlayer()
         self.player.automaticallyWaitsToMinimizeStalling = false
+        self.remoteAudioBaseURLString =
+            defaults.string(forKey: RadioDefaults.Keys.remoteAudioBaseURL) ?? ""
 
         #if os(iOS)
         self.audioSession = AudioSessionCoordinator()
@@ -261,7 +294,11 @@ public final class RadioPlayerController {
     public func loadLibrary(from directoryURL: URL) {
         libraryURL = directoryURL
         do {
-            let loaded = try loader.load(from: directoryURL)
+            let loaded = try loader.load(
+                from: directoryURL,
+                fallbackMetadataURL: bundledMetadataURL,
+                audioBaseURL: resolvedRemoteAudioBaseURL
+            )
             applyLoadedLibrary(loaded)
         } catch {
             applyLibraryLoadError(error)
@@ -281,7 +318,13 @@ public final class RadioPlayerController {
         let alreadyScoped = securityScope.isHolding(url)
         let didStartTemp = alreadyScoped ? false : url.startAccessingSecurityScopedResource()
         do {
-            let loaded = try loader.load(from: url)
+            // No bundled-metadata fallback while validating: an unrelated empty folder must
+            // fail here instead of silently succeeding and overwriting a working bookmark.
+            let loaded = try loader.load(
+                from: url,
+                fallbackMetadataURL: nil,
+                audioBaseURL: resolvedRemoteAudioBaseURL
+            )
             securityScope.adopt(url, acquiredInCaller: didStartTemp)
             persistLibraryBookmark(for: url)
             libraryURL = url
@@ -309,6 +352,8 @@ public final class RadioPlayerController {
         missingAudioIDs = loaded.missingAudioIDs
         lastLibraryError = nil
         lastMissingAudioStation = nil
+        lastFailedRemoteStation = nil
+        lastFailedRemoteDetail = nil
         libraryError = nil
         playbackNotice = nil
 
@@ -335,6 +380,8 @@ public final class RadioPlayerController {
         stations = []
         missingAudioIDs = []
         lastMissingAudioStation = nil
+        lastFailedRemoteStation = nil
+        lastFailedRemoteDetail = nil
         pause(immediate: true)
         activeStation = nil
         if let libErr = error as? RadioLibraryError {
@@ -345,6 +392,12 @@ public final class RadioPlayerController {
             libraryError = error.localizedDescription
         }
         updateNowPlaying(force: true)
+    }
+
+    public func applyRemoteAudioBaseURL(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        remoteAudioBaseURLString = trimmed
+        loadLibrary(from: libraryURL)
     }
 
     public func tune(to station: Station, fireBurst: Bool = true) {
@@ -362,6 +415,8 @@ public final class RadioPlayerController {
         activeStation = station
         defaults.set(station.id, forKey: RadioDefaults.Keys.lastStationID)
         lastMissingAudioStation = nil
+        lastFailedRemoteStation = nil
+        lastFailedRemoteDetail = nil
         playbackNotice = nil
 
         if missingAudioIDs.contains(station.id) {
@@ -406,13 +461,16 @@ public final class RadioPlayerController {
         updateNowPlaying(force: true)
 
         let audioURL = library.audioURL(for: station)
+        let isRemote = !audioURL.isFileURL
+        // Remote streams need a buffer before they can start; local files should start instantly.
+        player.automaticallyWaitsToMinimizeStalling = isRemote
         let wallStart = ProcessInfo.processInfo.systemUptime
         let epoch = library.manifest.clockEpochSeconds
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             let asset = AVURLAsset(url: audioURL)
-            async let preloadDuration: CMTime? = try? asset.load(.duration)
+            async let durationProbe = Self.probeDuration(of: asset)
 
             if shouldFadeOutOutgoing {
                 let fadeSteps = 11
@@ -420,7 +478,7 @@ public final class RadioPlayerController {
                 for step in 1...fadeSteps {
                     try? await Task.sleep(nanoseconds: stepDelayNs)
                     guard !Task.isCancelled, self.tuneGeneration == gen, self.isPlaying else {
-                        _ = await preloadDuration
+                        _ = await durationProbe
                         return
                     }
                     let t = Float(step) / Float(fadeSteps)
@@ -432,8 +490,19 @@ public final class RadioPlayerController {
             self.player.pause()
             self.player.volume = 0
 
-            _ = await preloadDuration
+            let probe = await durationProbe
             guard !Task.isCancelled, self.tuneGeneration == gen, self.isPlaying else { return }
+
+            // A 404/HTML response makes the asset undecodable; fail before swapping items.
+            guard probe.duration != nil else {
+                self.handleStreamFailure(
+                    station: station,
+                    isRemote: isRemote,
+                    generation: gen,
+                    detail: probe.failureDescription
+                )
+                return
+            }
 
             let item = AVPlayerItem(asset: asset)
             self.player.volume = 0
@@ -450,6 +519,13 @@ public final class RadioPlayerController {
                     self.tune(to: station, fireBurst: false)
                 }
             }
+
+            self.installStreamFailureObservers(
+                for: item,
+                station: station,
+                isRemote: isRemote,
+                generation: gen
+            )
 
             let remainingBeforeSeek = max(0, totalHoldSeconds - (ProcessInfo.processInfo.systemUptime - wallStart))
             let targetStart = LiveClockEngine.liveTime(
@@ -669,6 +745,96 @@ public final class RadioPlayerController {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
         }
+        if let itemFailureObserver {
+            NotificationCenter.default.removeObserver(itemFailureObserver)
+            self.itemFailureObserver = nil
+        }
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+    }
+
+    /// Loads the asset duration off the main hop so a dead URL fails fast and loud.
+    private nonisolated static func probeDuration(
+        of asset: AVURLAsset
+    ) async -> (duration: CMTime?, failureDescription: String?) {
+        do {
+            let duration = try await asset.load(.duration)
+            return (duration, nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    private func installStreamFailureObservers(
+        for item: AVPlayerItem,
+        station: Station,
+        isRemote: Bool,
+        generation: UInt64
+    ) {
+        itemFailureObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] notification in
+            let detail = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?
+                .localizedDescription
+            Task { @MainActor [weak self] in
+                self?.handleStreamFailure(
+                    station: station,
+                    isRemote: isRemote,
+                    generation: generation,
+                    detail: detail
+                )
+            }
+        }
+
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.player.currentItem?.status == .failed else { return }
+                self.handleStreamFailure(
+                    station: station,
+                    isRemote: isRemote,
+                    generation: generation,
+                    detail: self.player.currentItem?.error?.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func handleStreamFailure(
+        station: Station,
+        isRemote: Bool,
+        generation: UInt64,
+        detail: String?
+    ) {
+        guard tuneGeneration == generation, isPlaying else { return }
+
+        player.pause()
+        player.volume = 0
+        player.replaceCurrentItem(with: nil)
+        isPlaying = false
+        noiseSynthesizer.stopImmediately()
+        clearPlayerObservers()
+        #if os(iOS)
+        // A dead remote stream must not keep holding the shared audio session.
+        audioSession.deactivate()
+        #endif
+
+        if isRemote {
+            lastFailedRemoteStation = station
+            lastFailedRemoteDetail = detail
+            playbackNotice = strings.remoteStreamFailedNotice(
+                stationName: strings.stationName(for: station),
+                detail: detail
+            )
+        } else {
+            lastMissingAudioStation = station
+            playbackNotice = strings.missingAudioNotice(
+                stationName: strings.stationName(for: station),
+                fileName: station.audioFile
+            )
+        }
+        updateNowPlaying(force: true)
     }
 
     private func startClockLoop() {
@@ -772,6 +938,11 @@ public final class RadioPlayerController {
             playbackNotice = strings.missingAudioNotice(
                 stationName: strings.stationName(for: station),
                 fileName: station.audioFile
+            )
+        } else if let station = lastFailedRemoteStation {
+            playbackNotice = strings.remoteStreamFailedNotice(
+                stationName: strings.stationName(for: station),
+                detail: lastFailedRemoteDetail
             )
         }
         updateNowPlaying(force: true)

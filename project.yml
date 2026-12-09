@@ -17,7 +17,12 @@ targets:
         excludes:
           - Fonts
           - Fonts/**
+          - BundledMetadata
+          - BundledMetadata/**
       - path: App/macOS/Resources/Fonts
+        type: folder
+        buildPhase: resources
+      - path: App/macOS/Resources/BundledMetadata
         type: folder
         buildPhase: resources
     dependencies:
@@ -29,13 +34,15 @@ targets:
         CFBundleName: Leonida FM
         CFBundleDisplayName: Leonida FM
         CFBundleIdentifier: local.leonidafm.macos
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "8"
         CFBundleLocalizations:
           - en
           - zh-Hans
         LSApplicationCategoryType: public.app-category.music
         NSHumanReadableCopyright: Personal offline archive player
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.leonidafm.macos
@@ -60,6 +67,9 @@ targets:
       - path: App/macOS/Resources/Fonts
         type: folder
         buildPhase: resources
+      - path: App/macOS/Resources/BundledMetadata
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: GTAVIRadioCore
     info:
@@ -68,7 +78,7 @@ targets:
         CFBundleName: Leonida FM
         CFBundleDisplayName: Leonida FM
         CFBundleIdentifier: local.leonidafm.ios
-        CFBundleShortVersionString: "1.0"
+        CFBundleShortVersionString: "1.1"
         CFBundleVersion: "1"
         CFBundleLocalizations:
           - en
@@ -90,6 +100,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_NAME: Leonida FM

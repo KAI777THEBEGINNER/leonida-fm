@@ -21,11 +21,15 @@ DERIVED_DATA_DEVICE="${IOS_DERIVED_DATA_DEVICE:-/tmp/gtaviradio-ios-device-deriv
 PKG_CACHE="${PKG_CACHE:-/tmp/gtaviradio-pkg-cache}"
 SPM_CLONES="${SPM_CLONES:-/tmp/gtaviradio-spm-pkgs}"
 
-export HOME="${HOME_OVERRIDE:-/tmp/swift-home}"
+# Sandboxed SwiftPM/Clang scratch dirs. These are path overrides only, never identity state.
 export TMPDIR="${TMPDIR_OVERRIDE:-/tmp/swift-tmp}"
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-/tmp/clang-cache}"
 export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
-mkdir -p "$HOME" "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$DERIVED_DATA" "$DERIVED_DATA_DEVICE" "$PKG_CACHE" "$BUILD_DIR"
+mkdir -p "$TMPDIR" "$CLANG_MODULE_CACHE_PATH" "$DERIVED_DATA" "$DERIVED_DATA_DEVICE" "$PKG_CACHE" "$BUILD_DIR"
+
+# NOTE: $HOME is deliberately left alone here. Real-device builds (`--device`, `--install`,
+# and `--sync-library`, which builds first) need the user's real HOME for Xcode accounts,
+# provisioning profiles and CoreDevice pairings. Only `--simulator` redirects HOME below.
 
 BUNDLE_ID="${IOS_BUNDLE_ID:-local.leonidafm.ios}"
 
@@ -71,6 +75,10 @@ generate_project() {
 }
 
 build_simulator() {
+  # Simulator builds never touch signing state, so a throwaway HOME keeps SwiftPM/clang
+  # sandboxes happy without polluting the user's Library folder.
+  export HOME="${HOME_OVERRIDE:-/tmp/swift-home}"
+  mkdir -p "$HOME"
   generate_project
   echo "Building Leonida FM for iOS Simulator (unsigned)..."
   xcodebuild \
