@@ -41,7 +41,10 @@ struct LaunchSplashView: View {
             let size = proxy.size
             let minSide = min(size.width, size.height)
             let maxSide = max(size.width, size.height)
-            let palmCanvas = min(maxSide * 0.72, max(minSide * 1.18, 420))
+            let palmCanvas = min(maxSide * 0.78, max(minSide * 1.26, 460))
+            // Keep the straight outer cut edges of the traced palm SVGs safely beyond the
+            // screen edges even at maximum rotation sway.
+            let cornerBleed = palmCanvas * 0.048
             let radioCanvas = min(max(minSide * 0.46, 172), 290)
             let palmColor = Color(.displayP3, red: 0.155, green: 0.028, blue: 0.28, opacity: 0.28)
 
@@ -73,11 +76,12 @@ struct LaunchSplashView: View {
                         .aspectRatio(contentMode: .fit)
                         .foregroundStyle(palmColor)
                         .frame(width: palmCanvas, height: palmCanvas)
-                        .scaleEffect(isExiting ? 1.14 : 1.06, anchor: .topTrailing)
+                        .scaleEffect(isExiting ? 1.12 : 1.0, anchor: .topTrailing)
                         .rotationEffect(
-                            .degrees(reduceMotion ? 0 : (palmSway ? 2.2 : -2.6)),
+                            .degrees(reduceMotion ? 0 : (palmSway ? 1.8 : -1.8)),
                             anchor: .topTrailing
                         )
+                        .offset(x: cornerBleed, y: -cornerBleed)
                         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
                         .frame(width: size.width, height: size.height, alignment: .topTrailing)
 
@@ -87,11 +91,12 @@ struct LaunchSplashView: View {
                         .aspectRatio(contentMode: .fit)
                         .foregroundStyle(palmColor)
                         .frame(width: palmCanvas, height: palmCanvas)
-                        .scaleEffect(isExiting ? 1.14 : 1.06, anchor: .bottomLeading)
+                        .scaleEffect(isExiting ? 1.12 : 1.0, anchor: .bottomLeading)
                         .rotationEffect(
-                            .degrees(reduceMotion ? 0 : (palmSway ? -2.0 : 2.4)),
+                            .degrees(reduceMotion ? 0 : (palmSway ? -1.8 : 1.8)),
                             anchor: .bottomLeading
                         )
+                        .offset(x: -cornerBleed, y: cornerBleed)
                         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
                         .frame(width: size.width, height: size.height, alignment: .bottomLeading)
                 }
