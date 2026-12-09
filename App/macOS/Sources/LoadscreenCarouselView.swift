@@ -1,12 +1,19 @@
 import CoreGraphics
+import CoreImage
 import ImageIO
 import SwiftUI
+
+enum LoadscreenFramingMode: Equatable, Sendable {
+    case aspectFill
+    case adaptiveMirroredFill
+}
 
 struct LoadscreenCarouselView: View {
     let urls: [URL]
     var isPlaying: Bool = false
     var blurAnchorY: CGFloat = 376
     var firstRowTileHeight: CGFloat = 164
+    var framingMode: LoadscreenFramingMode = .aspectFill
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var playlist: [URL] = []
@@ -20,13 +27,26 @@ struct LoadscreenCarouselView: View {
     private let slideHoldSeconds: Double = 9.0
     private let fadeDurationSeconds: Double = 1.6
 
+    private nonisolated static let ciContext = CIContext(options: [.cacheIntermediates: false])
+
     private var zoomDurationSeconds: Double {
         slideHoldSeconds + fadeDurationSeconds * 2.0 + 1.5
     }
 
+    private var targetZoomScale: CGFloat {
+        framingMode == .adaptiveMirroredFill ? 1.035 : 1.06
+    }
+
+    private struct SlideMedia: Sendable {
+        let art: CGImage
+        let glow: CGImage?
+        let soft: CGImage?
+        let haze: CGImage?
+    }
+
     private struct SlideSlot {
         var token = UUID()
-        var image: CGImage?
+        var media: SlideMedia?
         var opacity: Double = 0
         var scale: CGFloat = 1.0
         var zIndex: Double = 0
@@ -135,11 +155,11 @@ struct LoadscreenCarouselView: View {
     @ViewBuilder
     private func slideLayers(in size: CGSize) -> some View {
         ZStack {
-            if let imgA = slotA.image {
-                slideImage(imgA, slot: slotA, size: size)
+            if let mediaA = slotA.media {
+                slideImage(mediaA, slot: slotA, size: size)
             }
-            if let imgB = slotB.image {
-                slideImage(imgB, slot: slotB, size: size)
+            if let mediaB = slotB.media {
+                slideImage(mediaB, slot: slotB, size: size)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -147,16 +167,208 @@ struct LoadscreenCarouselView: View {
     }
 
     @ViewBuilder
-    private func slideImage(_ cgImage: CGImage, slot: SlideSlot, size: CGSize) -> some View {
-        Image(decorative: cgImage, scale: 1.0)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
+    private func slideImage(_ media: SlideMedia, slot: SlideSlot, size: CGSize) -> some View {
+        if framingMode == .adaptiveMirroredFill {
+            adaptiveMirroredSlide(media, slot: slot, size: size)
+        } else {
+            Image(decorative: media.art, scale: 1.0)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(reduceMotion ? 1.0 : slot.scale)
+                .clipped()
+                .opacity(slot.opacity)
+                .zIndex(slot.zIndex)
+                .id(slot.token)
+        }
+    }
+
+    @ViewBuilder
+    private func adaptiveMirroredSlide(_ media: SlideMedia, slot: SlideSlot, size: CGSize) -> some View {
+        let artW = CGFloat(max(media.art.width, 1))
+        let artH = CGFloat(max(media.art.height, 1))
+        let fitScale = min(size.width / artW, size.height / artH)
+        let fittedW = max(1, (artW * fitScale).rounded())
+        let fittedH = max(1, (artH * fitScale).rounded())
+        let needsVerticalFill = fittedH < size.height - 1
+        let needsHorizontalFill = fittedW < size.width - 1
+
+        if !needsVerticalFill && !needsHorizontalFill {
+            Image(decorative: media.art, scale: 1.0)
+                .resizable()
+                .frame(width: fittedW, height: fittedH)
+                .scaleEffect(reduceMotion ? 1.0 : slot.scale)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .opacity(slot.opacity)
+                .zIndex(slot.zIndex)
+                .id(slot.token)
+        } else {
+            let centerX = size.width * 0.5
+            let centerY: CGFloat = {
+                if needsVerticalFill {
+                    let maxTop = max(0, size.height - fittedH)
+                    // Keep the unblurred sharp artwork anchored in the upper Hero band so the top bar
+                    // and station Hero frame faces/artwork cleanly while the bottom flows into the grid.
+                    let artTop = min(maxTop * 0.5, size.height * 0.105)
+                    return artTop + fittedH * 0.5
+                }
+                return size.height * 0.5
+            }()
+            let startPoint: UnitPoint = needsVerticalFill ? .top : .leading
+            let endPoint: UnitPoint = needsVerticalFill ? .bottom : .trailing
+
+            ZStack {
+                Image(decorative: media.glow ?? media.art, scale: 1.0)
+                    .resizable()
+                    .frame(width: size.width * 1.12, height: size.height * 1.12)
+                    .position(x: size.width * 0.5, y: size.height * 0.5)
+
+                ZStack {
+                    mirroredStrip(
+                        media.haze ?? media.art,
+                        fittedW: fittedW,
+                        fittedH: fittedH,
+                        vertical: needsVerticalFill
+                    )
+                    .mask {
+                        LinearGradient(
+                            stops: Self.symmetricFadeStops(
+                                fadeInStart: 0.02,
+                                fadeInEnd: 0.16,
+                                fadeOutStart: 0.84,
+                                fadeOutEnd: 0.98
+                            ),
+                            startPoint: startPoint,
+                            endPoint: endPoint
+                        )
+                    }
+
+                    mirroredStrip(
+                        media.soft ?? media.art,
+                        fittedW: fittedW,
+                        fittedH: fittedH,
+                        vertical: needsVerticalFill
+                    )
+                    .mask {
+                        LinearGradient(
+                            stops: Self.symmetricFadeStops(
+                                fadeInStart: needsVerticalFill ? 0.24 : 0.28,
+                                fadeInEnd: 0.345,
+                                fadeOutStart: 0.655,
+                                fadeOutEnd: needsVerticalFill ? 0.76 : 0.72
+                            ),
+                            startPoint: startPoint,
+                            endPoint: endPoint
+                        )
+                    }
+
+                    Image(decorative: media.art, scale: 1.0)
+                        .resizable()
+                        .frame(width: fittedW, height: fittedH)
+                        .mask {
+                            LinearGradient(
+                                stops: Self.symmetricFadeStops(
+                                    fadeInStart: 0.0,
+                                    fadeInEnd: needsVerticalFill ? 0.18 : 0.12,
+                                    fadeOutStart: needsVerticalFill ? 0.82 : 0.88,
+                                    fadeOutEnd: 1.0
+                                ),
+                                startPoint: startPoint,
+                                endPoint: endPoint
+                            )
+                        }
+                }
+                .scaleEffect(reduceMotion ? 1.0 : slot.scale)
+                .position(x: centerX, y: centerY)
+            }
             .frame(width: size.width, height: size.height)
-            .scaleEffect(reduceMotion ? 1.0 : slot.scale)
             .clipped()
             .opacity(slot.opacity)
             .zIndex(slot.zIndex)
             .id(slot.token)
+        }
+    }
+
+    @ViewBuilder
+    private func mirroredStrip(
+        _ cgImage: CGImage,
+        fittedW: CGFloat,
+        fittedH: CGFloat,
+        vertical: Bool
+    ) -> some View {
+        if vertical {
+            VStack(spacing: 0) {
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+                    .scaleEffect(x: 1, y: -1)
+
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+                    .scaleEffect(x: 1, y: -1)
+            }
+            .frame(width: fittedW, height: fittedH * 3)
+        } else {
+            HStack(spacing: 0) {
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+                    .scaleEffect(x: -1, y: 1)
+
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+
+                Image(decorative: cgImage, scale: 1.0)
+                    .resizable()
+                    .frame(width: fittedW, height: fittedH)
+                    .scaleEffect(x: -1, y: 1)
+            }
+            .frame(width: fittedW * 3, height: fittedH)
+        }
+    }
+
+    private static func symmetricFadeStops(
+        fadeInStart: Double,
+        fadeInEnd: Double,
+        fadeOutStart: Double,
+        fadeOutEnd: Double
+    ) -> [Gradient.Stop] {
+        func smootherstep(_ t: Double) -> Double {
+            let x = min(1.0, max(0.0, t))
+            return x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+        }
+
+        var stops: [Gradient.Stop] = []
+        if fadeInStart > 0.0001 {
+            stops.append(.init(color: .clear, location: 0.0))
+        }
+
+        let rampSamples = 8
+        let inSpan = max(fadeInEnd - fadeInStart, 0.0001)
+        for i in 0...rampSamples {
+            let progress = Double(i) / Double(rampSamples)
+            let loc = fadeInStart + inSpan * progress
+            stops.append(.init(color: .black.opacity(smootherstep(progress)), location: loc))
+        }
+
+        let outSpan = max(fadeOutEnd - fadeOutStart, 0.0001)
+        for i in 0...rampSamples {
+            let progress = Double(i) / Double(rampSamples)
+            let loc = fadeOutStart + outSpan * progress
+            stops.append(.init(color: .black.opacity(1.0 - smootherstep(progress)), location: loc))
+        }
+
+        if fadeOutEnd < 0.9999 {
+            stops.append(.init(color: .clear, location: 1.0))
+        }
+        return stops
     }
 
     private static func progressiveMaskStops(
@@ -240,11 +452,13 @@ struct LoadscreenCarouselView: View {
         let shuffled = urls.shuffled()
         playlist = shuffled
         currentIndex = 0
+        let includeMirrored = framingMode == .adaptiveMirroredFill
+        let zoomTarget = targetZoomScale
 
-        if let first = await Self.decodeCGImage(at: shuffled[0]) {
+        if let first = await Self.decodeSlideMedia(at: shuffled[0], includeMirroredLayers: includeMirrored) {
             guard !Task.isCancelled else { return }
             withoutAnimation {
-                slotA = SlideSlot(token: UUID(), image: first, opacity: 1.0, scale: 1.0, zIndex: 1)
+                slotA = SlideSlot(token: UUID(), media: first, opacity: 1.0, scale: 1.0, zIndex: 1)
                 slotB = SlideSlot()
                 showingA = true
                 zCounter = 1
@@ -258,7 +472,7 @@ struct LoadscreenCarouselView: View {
 
             if !reduceMotion && isPlaybackActive {
                 withAnimation(.linear(duration: zoomDurationSeconds)) {
-                    slotA.scale = 1.06
+                    slotA.scale = zoomTarget
                 }
             }
         }
@@ -271,7 +485,7 @@ struct LoadscreenCarouselView: View {
             guard !Task.isCancelled else { break }
 
             let nextIndex = (currentIndex + 1) % playlist.count
-            guard let nextImage = await Self.decodeCGImage(at: playlist[nextIndex]) else {
+            guard let nextMedia = await Self.decodeSlideMedia(at: playlist[nextIndex], includeMirroredLayers: includeMirrored) else {
                 currentIndex = nextIndex
                 continue
             }
@@ -285,7 +499,7 @@ struct LoadscreenCarouselView: View {
 
             withoutAnimation {
                 updateSlot(isA: incomingIsA) { slot in
-                    slot = SlideSlot(token: UUID(), image: nextImage, opacity: 0.0, scale: 1.0, zIndex: nextZ)
+                    slot = SlideSlot(token: UUID(), media: nextMedia, opacity: 0.0, scale: 1.0, zIndex: nextZ)
                 }
             }
 
@@ -300,7 +514,7 @@ struct LoadscreenCarouselView: View {
             if !reduceMotion {
                 withAnimation(.linear(duration: zoomDurationSeconds)) {
                     updateSlot(isA: incomingIsA) { slot in
-                        slot.scale = 1.06
+                        slot.scale = zoomTarget
                     }
                 }
             }
@@ -310,7 +524,7 @@ struct LoadscreenCarouselView: View {
 
             withoutAnimation {
                 updateSlot(isA: outgoingIsA) { slot in
-                    slot.image = nil
+                    slot.media = nil
                     slot.opacity = 0
                 }
             }
@@ -320,7 +534,10 @@ struct LoadscreenCarouselView: View {
         }
     }
 
-    private nonisolated static func decodeCGImage(at url: URL) async -> CGImage? {
+    private nonisolated static func decodeSlideMedia(
+        at url: URL,
+        includeMirroredLayers: Bool
+    ) async -> SlideMedia? {
         await Task.detached(priority: .utility) {
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
                 return nil
@@ -329,8 +546,110 @@ struct LoadscreenCarouselView: View {
                 kCGImageSourceShouldCache: true,
                 kCGImageSourceShouldCacheImmediately: true
             ]
-            return CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary)
+            guard let art = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) else {
+                return nil
+            }
+            guard includeMirroredLayers else {
+                return SlideMedia(art: art, glow: nil, soft: nil, haze: nil)
+            }
+            let glow = makeMirroredBlurVariant(
+                from: art,
+                targetWidth: 128,
+                sigma: 3.5,
+                saturation: 1.10,
+                brightnessGain: 0.80
+            )
+            let soft = makeMirroredBlurVariant(
+                from: art,
+                targetWidth: 480,
+                sigma: 4.5,
+                saturation: 1.00,
+                brightnessGain: 0.96
+            )
+            let haze = makeMirroredBlurVariant(
+                from: art,
+                targetWidth: 320,
+                sigma: 9.0,
+                saturation: 1.08,
+                brightnessGain: 0.86
+            )
+            return SlideMedia(art: art, glow: glow, soft: soft, haze: haze)
         }.value
+    }
+
+    /// Pre-bakes a seamless blurred tile by tiling the downscaled artwork in a 3x3 mirrored grid
+    /// prior to CoreImage Gaussian blurring so reflected edges stay artifact-free.
+    private nonisolated static func makeMirroredBlurVariant(
+        from art: CGImage,
+        targetWidth: Int,
+        sigma: Double,
+        saturation: Double,
+        brightnessGain: CGFloat
+    ) -> CGImage? {
+        let width = max(2, targetWidth)
+        let height = max(2, Int((Double(art.height) * Double(width) / Double(max(art.width, 1))).rounded()))
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo.rawValue
+        ) else {
+            return nil
+        }
+        context.interpolationQuality = .high
+        context.draw(art, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        guard let scaledCG = context.makeImage() else {
+            return nil
+        }
+
+        let w = CGFloat(width)
+        let h = CGFloat(height)
+        let base = CIImage(cgImage: scaledCG)
+        var mosaic: CIImage?
+
+        for row in -1...1 {
+            for col in -1...1 {
+                let sx: CGFloat = col == 0 ? 1 : -1
+                let sy: CGFloat = row == 0 ? 1 : -1
+                let tx: CGFloat = col == 1 ? 2 * w : 0
+                let ty: CGFloat = row == 1 ? 2 * h : 0
+                let tile = base.transformed(by: CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: tx, ty: ty))
+                mosaic = mosaic.map { tile.composited(over: $0) } ?? tile
+            }
+        }
+
+        guard let tiled = mosaic else { return nil }
+        var output = tiled.applyingGaussianBlur(sigma: sigma)
+
+        if abs(saturation - 1.0) > 0.001 {
+            output = output.applyingFilter(
+                "CIColorControls",
+                parameters: [kCIInputSaturationKey: saturation]
+            )
+        }
+
+        if abs(brightnessGain - 1.0) > 0.001 {
+            output = output.applyingFilter(
+                "CIColorMatrix",
+                parameters: [
+                    "inputRVector": CIVector(x: brightnessGain, y: 0, z: 0, w: 0),
+                    "inputGVector": CIVector(x: 0, y: brightnessGain, z: 0, w: 0),
+                    "inputBVector": CIVector(x: 0, y: 0, z: brightnessGain, w: 0),
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                    "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 0)
+                ]
+            )
+        }
+
+        let cropRect = CGRect(x: 0, y: 0, width: w, height: h)
+        return ciContext.createCGImage(output, from: cropRect)
     }
 }
 

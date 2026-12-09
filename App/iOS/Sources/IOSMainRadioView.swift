@@ -117,7 +117,8 @@ struct IOSMainRadioView: View {
                         urls: controller.loadscreenURLs,
                         isPlaying: controller.isPlaying,
                         blurAnchorY: firstRowTopY,
-                        firstRowTileHeight: firstRowTileHeight
+                        firstRowTileHeight: firstRowTileHeight,
+                        framingMode: .adaptiveMirroredFill
                     )
                     BackdropFilmVeilView()
                 }
