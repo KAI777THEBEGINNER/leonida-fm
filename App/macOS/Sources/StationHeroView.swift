@@ -40,7 +40,7 @@ struct StationHeroView: View {
     }
 
     private var bottomPadding: CGFloat {
-        layout.isCompactWidth ? 18 : 24
+        layout.isCompactWidth ? 12 : 16
     }
 
     var body: some View {
@@ -65,10 +65,9 @@ struct StationHeroView: View {
                         station: station,
                         isTuned: isTuned,
                         isActivePlaying: isActivePlaying,
-                        controlSize: layout.isCompactWidth ? .regular : .large,
                         strings: s
                     )
-                    .padding(.top, layout.isCompactWidth ? 4 : 8)
+                    .padding(.top, layout.isCompactWidth ? 2 : 4)
                 }
                 .frame(maxWidth: .infinity, alignment: layout.isCompactWidth ? .center : .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
@@ -153,9 +152,13 @@ struct StationHeroView: View {
         station: Station,
         isTuned: Bool,
         isActivePlaying: Bool,
-        controlSize: ControlSize,
         strings s: RadioStrings
     ) -> some View {
+        let buttonFont: Font = .callout.weight(.semibold)
+        let buttonHeight: CGFloat = layout.isCompactWidth ? 32 : 36
+        let horizontalPad: CGFloat = layout.isCompactWidth ? 10 : 14
+        let playButtonWidth: CGFloat = layout.isCompactWidth ? 116 : 132
+
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 Button {
@@ -169,28 +172,30 @@ struct StationHeroView: View {
                         isActivePlaying ? s.pauseCTA : s.playCTA,
                         systemImage: isActivePlaying ? "pause.fill" : "play.fill"
                     )
-                    .font(.callout.weight(.semibold))
+                    .font(buttonFont)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 6)
+                    .frame(width: playButtonWidth, height: buttonHeight)
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
                 .tint(.pink)
-                .controlSize(controlSize)
+                .controlSize(.large)
 
                 if !station.tracks.isEmpty {
                     Button {
                         showTracklistPopover.toggle()
                     } label: {
                         Label(s.tracklist, systemImage: "list.bullet")
+                            .font(buttonFont)
                             .foregroundStyle(showTracklistPopover ? Color.pink : Color.white)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, horizontalPad)
+                            .frame(minHeight: buttonHeight)
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
-                    .controlSize(controlSize)
+                    .controlSize(.large)
                     .popover(isPresented: $showTracklistPopover, arrowEdge: .bottom) {
                         TracklistSidebarView(controller: controller)
                             .frame(width: 320, height: 420)

@@ -289,6 +289,7 @@ public final class RadioPlayerController {
     public func formattedBroadcastTime(
         for track: TrackEntry,
         in station: Station,
+        cycleOffset: Int = 0,
         at date: Date? = nil,
         calendar: Calendar = .current
     ) -> String {
@@ -299,7 +300,8 @@ public final class RadioPlayerController {
             at: now,
             duration: station.duration,
             skips: station.skips,
-            epoch: epoch
+            epoch: epoch,
+            cycleOffset: cycleOffset
         ) else {
             return track.formattedStartTime
         }

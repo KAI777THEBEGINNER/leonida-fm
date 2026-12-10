@@ -22,6 +22,10 @@ struct IOSStationHeroView: View {
         max(200, contentWidth)
     }
 
+    private var fixedTitleSlotHeight: CGFloat {
+        (titleFontSize * 2.65).rounded()
+    }
+
     var body: some View {
         Group {
             if let station = heroStation {
@@ -47,7 +51,6 @@ struct IOSStationHeroView: View {
         let isActivePlaying = isTuned && controller.isPlaying
         let liveTrack = controller.liveTrack(for: station)
         let spec = HeroFontCatalog.shared.spec(for: controller.heroFontStyle)
-        let isStarred = controller.isStarred(station)
 
         return VStack(spacing: 12) {
             HeroTitleView(
@@ -57,38 +60,48 @@ struct IOSStationHeroView: View {
                 maxWidth: titleWidth,
                 alignment: .center
             )
+            .frame(height: fixedTitleSlotHeight, alignment: .bottom)
 
-            if let hosts = station.hosts, !hosts.isEmpty {
-                Text(hosts)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .lineLimit(1)
-                    .shadow(color: .black.opacity(0.4), radius: 6, y: 1)
+            Group {
+                if let hosts = station.hosts, !hosts.isEmpty {
+                    Text(hosts)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.4), radius: 6, y: 1)
+                } else {
+                    Color.clear
+                }
             }
+            .frame(height: 18)
 
-            if let liveTrack {
-                TrackLineText(
-                    track: liveTrack,
-                    titleFont: .system(size: 16, weight: .semibold),
-                    titleColor: .white.opacity(0.96),
-                    artistFont: .system(size: 16, weight: .light),
-                    artistColor: .white.opacity(0.72)
-                )
-                .multilineTextAlignment(.center)
-                .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
-            } else if let genre = station.genre, !genre.isEmpty {
-                Text(genre)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.86))
-                    .lineLimit(1)
+            Group {
+                if let liveTrack {
+                    TrackLineText(
+                        track: liveTrack,
+                        titleFont: .system(size: 16, weight: .semibold),
+                        titleColor: .white.opacity(0.96),
+                        artistFont: .system(size: 16, weight: .light),
+                        artistColor: .white.opacity(0.72)
+                    )
+                    .multilineTextAlignment(.center)
                     .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
+                } else if let genre = station.genre, !genre.isEmpty {
+                    Text(genre)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
+                } else {
+                    Color.clear
+                }
             }
+            .frame(height: 22)
 
             heroActions(
                 station: station,
                 isTuned: isTuned,
                 isActivePlaying: isActivePlaying,
-                isStarred: isStarred,
                 strings: s
             )
             .padding(.top, 4)
@@ -121,27 +134,25 @@ struct IOSStationHeroView: View {
         station: Station,
         isTuned: Bool,
         isActivePlaying: Bool,
-        isStarred: Bool,
         strings s: RadioStrings
     ) -> some View {
         let hasTracks = !station.tracks.isEmpty
 
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
-                Button {
-                    IOSHaptics.lightImpact()
-                    controller.toggleStar(for: station)
-                } label: {
-                    Image(systemName: isStarred ? "star.fill" : "star")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isStarred ? Color.yellow : Color.white)
-                        .frame(width: 46, height: 46)
-                        .contentShape(Circle())
+                ZStack {
+                    Image(systemName: "airplayaudio")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .allowsHitTesting(false)
+
+                    IOSAudioRoutePickerView(buttonSize: 54, isGlyphHidden: true)
+                        .frame(width: 54, height: 54)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .frame(width: 54, height: 54)
+                .glassEffect(.regular.interactive(), in: .circle)
                 .clipShape(Circle())
-                .accessibilityLabel(isStarred ? s.removeFromLiked : s.addToLiked)
+                .accessibilityLabel(s.audioOutputTitle)
 
                 Button {
                     IOSHaptics.lightImpact()
@@ -155,27 +166,29 @@ struct IOSStationHeroView: View {
                         isActivePlaying ? s.pauseCTA : s.playCTA,
                         systemImage: isActivePlaying ? "pause.fill" : "play.fill"
                     )
-                    .font(.subheadline.weight(.semibold))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 46)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: 148, height: 54)
+                    .contentShape(Capsule())
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                .tint(.pink)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.pink).interactive(), in: .capsule)
+                .clipShape(Capsule())
 
                 Button {
                     IOSHaptics.lightImpact()
                     onOpenTracklist()
                 } label: {
                     Image(systemName: "list.bullet")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Color.white)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 54, height: 54)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
                 .clipShape(Circle())
                 .disabled(!hasTracks)
                 .opacity(hasTracks ? 1.0 : 0.45)

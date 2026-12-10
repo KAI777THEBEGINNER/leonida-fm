@@ -37,19 +37,29 @@ struct TracklistSidebarView: View {
             }
 
             if let station, !station.tracks.isEmpty {
+                let padCount = min(3, station.tracks.count)
+                let schedule = LiveClockEngine.stitchedSchedule(for: station.tracks, padCount: padCount)
+
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(station.tracks.enumerated()), id: \.element.id) { index, track in
-                                let isCurrent = track.id == liveTrack?.id
+                            ForEach(Array(schedule.enumerated()), id: \.element.id) { index, item in
+                                let track = item.track
+                                let isCurrent = item.cycleOffset == 0 && track.id == liveTrack?.id
                                 let edgeEffect = Self.listEdgeEffect(
                                     index: index,
-                                    total: station.tracks.count,
-                                    isCurrent: isCurrent
+                                    total: schedule.count,
+                                    padCount: padCount
                                 )
                                 HStack(alignment: .center, spacing: 10) {
                                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                        Text(controller.formattedBroadcastTime(for: track, in: station))
+                                        Text(
+                                            controller.formattedBroadcastTime(
+                                                for: track,
+                                                in: station,
+                                                cycleOffset: item.cycleOffset
+                                            )
+                                        )
                                             .font(.caption.monospacedDigit())
                                             .foregroundStyle(isCurrent ? Color.pink : .secondary)
                                             .lineLimit(1)
@@ -94,25 +104,25 @@ struct TracklistSidebarView: View {
                                 )
                                 .opacity(edgeEffect.opacity)
                                 .blur(radius: edgeEffect.blur)
-                                .id(track.id)
+                                .id(item.id)
                             }
                         }
                         .padding(8)
                     }
                     .onAppear {
-                        if let id = liveTrack?.id {
-                            proxy.scrollTo(id, anchor: .center)
+                        if let liveTrack {
+                            proxy.scrollTo("0:\(liveTrack.id)", anchor: .center)
                         }
                     }
                     .onChange(of: station.id) { _, _ in
-                        if let id = liveTrack?.id {
-                            proxy.scrollTo(id, anchor: .center)
+                        if let liveTrack {
+                            proxy.scrollTo("0:\(liveTrack.id)", anchor: .center)
                         }
                     }
                     .onChange(of: liveTrack?.id) { _, newID in
                         if let newID {
                             withAnimation(.easeInOut(duration: 0.2)) {
-                                proxy.scrollTo(newID, anchor: .center)
+                                proxy.scrollTo("0:\(newID)", anchor: .center)
                             }
                         }
                     }
@@ -127,14 +137,13 @@ struct TracklistSidebarView: View {
     private static func listEdgeEffect(
         index: Int,
         total: Int,
-        isCurrent: Bool
+        padCount: Int
     ) -> (opacity: Double, blur: CGFloat) {
-        let fadeCount = min(3, max(0, (total - 2) / 2))
         let distanceFromEdge = min(index, total - 1 - index)
-        guard !isCurrent, fadeCount > 0, distanceFromEdge < fadeCount else {
+        guard padCount > 0, distanceFromEdge < padCount else {
             return (1.0, 0.0)
         }
-        let t = Double(distanceFromEdge) / Double(fadeCount)
+        let t = Double(distanceFromEdge) / Double(padCount)
         let opacity = 0.25 + 0.75 * t
         let blur = CGFloat(pow(1.0 - t, 1.5) * 2.8)
         return (opacity, blur)

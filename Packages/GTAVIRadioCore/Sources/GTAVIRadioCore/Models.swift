@@ -285,6 +285,18 @@ public enum ClockTimeFormat: String, CaseIterable, Codable, Identifiable, Sendab
     public var id: Self { self }
 }
 
+public struct BroadcastScheduleItem: Identifiable, Equatable, Sendable {
+    public let cycleOffset: Int
+    public let track: TrackEntry
+
+    public var id: String { "\(cycleOffset):\(track.id)" }
+
+    public init(cycleOffset: Int, track: TrackEntry) {
+        self.cycleOffset = cycleOffset
+        self.track = track
+    }
+}
+
 public enum RadioDefaults {
     public static var defaultLibraryPath: String {
         #if os(iOS)

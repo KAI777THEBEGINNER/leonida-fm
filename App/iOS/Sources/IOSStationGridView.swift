@@ -330,12 +330,6 @@ private struct IOSStationTileView: View {
                 .foregroundStyle(.yellow)
                 .padding(5)
                 .background(Color.black.opacity(0.68), in: Circle())
-        } else if isActive {
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(6)
-                .background(Color.pink.opacity(0.9), in: Circle())
         }
     }
 

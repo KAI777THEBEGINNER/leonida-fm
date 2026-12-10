@@ -183,4 +183,36 @@ final class LiveClockEngineTests: XCTestCase {
             "~12:05 AM"
         )
     }
+
+    func testStitchedScheduleWrapsNeighborsAndShiftsCycleDates() {
+        let t1 = TrackEntry(start: 0, end: 100, title: "T1", artist: nil)
+        let t2 = TrackEntry(start: 100, end: 200, title: "T2", artist: nil)
+        let t3 = TrackEntry(start: 200, end: 300, title: "T3", artist: nil)
+        let t4 = TrackEntry(start: 300, end: 400, title: "T4", artist: nil)
+        let t5 = TrackEntry(start: 400, end: 500, title: "T5", artist: nil)
+
+        XCTAssertEqual(LiveClockEngine.stitchedSchedule(for: []), [])
+
+        let stitched = LiveClockEngine.stitchedSchedule(for: [t1, t2, t3, t4, t5], padCount: 3)
+        XCTAssertEqual(stitched.count, 11)
+        XCTAssertEqual(stitched.prefix(3).map(\.cycleOffset), [-1, -1, -1])
+        XCTAssertEqual(stitched.prefix(3).map(\.track.title), ["T3", "T4", "T5"])
+        XCTAssertEqual(stitched.dropFirst(3).prefix(5).map(\.cycleOffset), [0, 0, 0, 0, 0])
+        XCTAssertEqual(stitched.suffix(3).map(\.cycleOffset), [1, 1, 1])
+        XCTAssertEqual(stitched.suffix(3).map(\.track.title), ["T1", "T2", "T3"])
+        XCTAssertEqual(Set(stitched.map(\.id)).count, stitched.count)
+
+        let shortStitched = LiveClockEngine.stitchedSchedule(for: [t1, t2], padCount: 3)
+        XCTAssertEqual(shortStitched.count, 6)
+        XCTAssertEqual(shortStitched.prefix(2).map(\.track.title), ["T1", "T2"])
+        XCTAssertEqual(shortStitched.suffix(2).map(\.track.title), ["T1", "T2"])
+
+        let ref = Date(timeIntervalSince1970: 1_795_000_000)
+        let playable = LiveClockEngine.playableDuration(duration: 600, skips: [SkipRange(start: 100, end: 200)])
+        let cur = LiveClockEngine.broadcastDate(for: 50, at: ref, duration: 600, skips: [SkipRange(start: 100, end: 200)])
+        let prev = LiveClockEngine.broadcastDate(for: 50, at: ref, duration: 600, skips: [SkipRange(start: 100, end: 200)], cycleOffset: -1)
+        let next = LiveClockEngine.broadcastDate(for: 50, at: ref, duration: 600, skips: [SkipRange(start: 100, end: 200)], cycleOffset: 1)
+        XCTAssertEqual((cur?.timeIntervalSince1970 ?? 0) - (prev?.timeIntervalSince1970 ?? 0), playable, accuracy: 0.001)
+        XCTAssertEqual((next?.timeIntervalSince1970 ?? 0) - (cur?.timeIntervalSince1970 ?? 0), playable, accuracy: 0.001)
+    }
 }

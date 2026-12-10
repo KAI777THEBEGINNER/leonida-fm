@@ -151,6 +151,15 @@ final class RadioPlayerControllerTests: XCTestCase {
         XCTAssertEqual(controller.formattedBroadcastTime(for: currentTrack, in: station, at: now, calendar: utc), "12:03 AM")
         XCTAssertEqual(controller.formattedBroadcastTime(for: futureTrack, in: station, at: now, calendar: utc), "~12:07 AM")
 
+        XCTAssertEqual(
+            controller.formattedBroadcastTime(for: futureTrack, in: station, cycleOffset: -1, at: now, calendar: utc),
+            "11:57 PM"
+        )
+        XCTAssertEqual(
+            controller.formattedBroadcastTime(for: pastTrack, in: station, cycleOffset: 1, at: now, calendar: utc),
+            "~12:11 AM"
+        )
+
         let reloaded = RadioPlayerController(defaults: defaults, autoLoad: false)
         XCTAssertEqual(reloaded.clockTimeFormat, .twelveHour)
     }

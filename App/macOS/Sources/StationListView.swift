@@ -80,7 +80,6 @@ struct StationListView: View {
                             logoURL: controller.logoURL(for: station),
                             liveTrack: controller.liveTrack(for: station),
                             isActive: controller.activeStation?.id == station.id,
-                            isPlaying: controller.activeStation?.id == station.id && controller.isPlaying,
                             isStarred: controller.isStarred(station),
                             isMissingAudio: controller.missingAudioIDs.contains(station.id),
                             isCompact: layout.isCompactWidth,
@@ -124,7 +123,6 @@ private struct StationTileView: View {
     let logoURL: URL?
     let liveTrack: TrackEntry?
     let isActive: Bool
-    let isPlaying: Bool
     let isStarred: Bool
     let isMissingAudio: Bool
     let isCompact: Bool
@@ -142,7 +140,7 @@ private struct StationTileView: View {
                     StationLogoView(url: logoURL, cornerRadius: 14)
                         .opacity(isMissingAudio ? 0.55 : 1.0)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StationTileButtonStyle())
 
                 VStack {
                     HStack {
@@ -171,30 +169,6 @@ private struct StationTileView: View {
                     }
 
                     Spacer()
-
-                    HStack {
-                        if isHovered || isActive {
-                            Group {
-                                if isActive {
-                                    Button(action: onPlayOrPause) {
-                                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                                    }
-                                    .buttonStyle(.glassProminent)
-                                    .tint(.pink)
-                                } else {
-                                    Button(action: onPlayOrPause) {
-                                        Image(systemName: "play.fill")
-                                    }
-                                    .buttonStyle(.glass)
-                                }
-                            }
-                            .buttonBorderShape(.circle)
-                            .controlSize(.regular)
-                            .transition(.opacity)
-                        }
-
-                        Spacer()
-                    }
                 }
                 .padding(isCompact ? 8 : 10)
             }
@@ -243,5 +217,13 @@ private struct StationTileView: View {
             return hosts
         }
         return strings.categoryTitle(station.category)
+    }
+}
+
+private struct StationTileButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

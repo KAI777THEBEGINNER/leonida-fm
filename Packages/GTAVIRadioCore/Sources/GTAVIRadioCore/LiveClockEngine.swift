@@ -76,15 +76,40 @@ public enum LiveClockEngine {
         at referenceDate: Date,
         duration: Double,
         skips: [SkipRange],
-        epoch: TimeInterval = 0
+        epoch: TimeInterval = 0,
+        cycleOffset: Int = 0
     ) -> Date? {
         guard duration.isFinite, duration > 0 else { return nil }
         let playable = playableDuration(duration: duration, skips: skips)
         guard playable > 0 else { return nil }
         let elapsed = referenceDate.timeIntervalSince1970 - epoch
-        let cycleStart = epoch + floor(elapsed / playable) * playable
+        let cycleStart = epoch + (floor(elapsed / playable) + Double(cycleOffset)) * playable
         let offset = playableOffset(for: rawPosition, duration: duration, skips: skips)
         return Date(timeIntervalSince1970: cycleStart + offset)
+    }
+
+    public static func stitchedSchedule(
+        for tracks: [TrackEntry],
+        padCount: Int = 3
+    ) -> [BroadcastScheduleItem] {
+        guard !tracks.isEmpty else { return [] }
+        let pad = min(max(0, padCount), tracks.count)
+        var items: [BroadcastScheduleItem] = []
+        items.reserveCapacity(tracks.count + pad * 2)
+        if pad > 0 {
+            for track in tracks.suffix(pad) {
+                items.append(BroadcastScheduleItem(cycleOffset: -1, track: track))
+            }
+        }
+        for track in tracks {
+            items.append(BroadcastScheduleItem(cycleOffset: 0, track: track))
+        }
+        if pad > 0 {
+            for track in tracks.prefix(pad) {
+                items.append(BroadcastScheduleItem(cycleOffset: 1, track: track))
+            }
+        }
+        return items
     }
 
     public static func formatWallClockTime(
