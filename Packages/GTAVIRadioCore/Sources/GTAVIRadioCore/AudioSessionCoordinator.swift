@@ -1,6 +1,7 @@
 #if os(iOS)
 import AVFoundation
 import Foundation
+import os
 
 /// Owns the process-wide `AVAudioSession` for Leonida FM on iOS.
 ///
@@ -22,6 +23,8 @@ public final class AudioSessionCoordinator {
     nonisolated(unsafe) private var routeChangeObserver: NSObjectProtocol?
     private var didConfigureCategory = false
     private var interruptionIsActive = false
+    private let sessionQueue = DispatchQueue(label: "local.leonidafm.audio-session", qos: .utility)
+    private let activationGeneration = OSAllocatedUnfairLock<UInt64>(initialState: 0)
 
     public init() {
         startObserving()
@@ -51,6 +54,7 @@ public final class AudioSessionCoordinator {
     /// Ensures the session is `.playback` and active. Returns whether activation succeeded.
     @discardableResult
     public func activate() -> Bool {
+        activationGeneration.withLock { $0 &+= 1 }
         let session = AVAudioSession.sharedInstance()
         do {
             if !didConfigureCategory || session.category != .playback {
@@ -64,15 +68,28 @@ public final class AudioSessionCoordinator {
         }
     }
 
-    /// Deactivates the session and lets other apps resume their audio.
+    /// Deactivates the session off the main thread so pause animations never hitch,
+    /// while guarding against a race if playback resumes immediately.
     public func deactivate() {
-        do {
-            try AVAudioSession.sharedInstance().setActive(
-                false,
-                options: [.notifyOthersOnDeactivation]
-            )
-        } catch {
-            // Nothing to recover from: the session is already inactive.
+        let expectedGeneration = activationGeneration.withLock { state -> UInt64 in
+            state &+= 1
+            return state
+        }
+        let generation = activationGeneration
+        sessionQueue.async {
+            guard generation.withLock({ $0 }) == expectedGeneration else { return }
+            do {
+                try AVAudioSession.sharedInstance().setActive(
+                    false,
+                    options: [.notifyOthersOnDeactivation]
+                )
+            } catch {
+                // Nothing to recover from: the session is already inactive.
+            }
+            // If playback resumed while `setActive(false)` was in flight, ensure the session stays active.
+            if generation.withLock({ $0 }) != expectedGeneration {
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
         }
     }
 
