@@ -291,6 +291,19 @@ public struct RadioStrings: Equatable, Sendable {
         isEnglish ? "Language" : "语言"
     }
 
+    public var settingsTimeFormatLabel: String {
+        isEnglish ? "Time Format" : "时间制式"
+    }
+
+    public func clockTimeFormatTitle(_ format: ClockTimeFormat) -> String {
+        switch format {
+        case .twentyFourHour:
+            return isEnglish ? "24-Hour" : "24 小时制"
+        case .twelveHour:
+            return isEnglish ? "12-Hour" : "12 小时制"
+        }
+    }
+
     public var settingsAppearanceSection: String {
         isEnglish ? "Appearance" : "外观"
     }

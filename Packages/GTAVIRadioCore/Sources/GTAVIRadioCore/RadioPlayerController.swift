@@ -80,6 +80,12 @@ public final class RadioPlayerController {
         }
     }
 
+    public var clockTimeFormat: ClockTimeFormat {
+        didSet {
+            defaults.set(clockTimeFormat.rawValue, forKey: RadioDefaults.Keys.clockTimeFormat)
+        }
+    }
+
     /// Raw user input from Settings. Empty string means "local files only".
     public var remoteAudioBaseURLString: String {
         didSet {
@@ -229,6 +235,9 @@ public final class RadioPlayerController {
             self.heroFontStyle = .mrDafoe
         }
 
+        self.clockTimeFormat = defaults.string(forKey: RadioDefaults.Keys.clockTimeFormat)
+            .flatMap(ClockTimeFormat.init(rawValue:)) ?? .twentyFourHour
+
         configureNowPlayingCallbacks()
         #if os(iOS)
         configureAudioSessionCallbacks()
@@ -275,6 +284,32 @@ public final class RadioPlayerController {
             epoch: epoch
         )
         return LiveClockEngine.currentTrack(at: pos, in: station.tracks)
+    }
+
+    public func formattedBroadcastTime(
+        for track: TrackEntry,
+        in station: Station,
+        at date: Date? = nil,
+        calendar: Calendar = .current
+    ) -> String {
+        let now = date ?? liveClockDate
+        let epoch = library?.manifest.clockEpochSeconds ?? 0
+        guard let airDate = LiveClockEngine.broadcastDate(
+            for: track.start,
+            at: now,
+            duration: station.duration,
+            skips: station.skips,
+            epoch: epoch
+        ) else {
+            return track.formattedStartTime
+        }
+        let isFuture = airDate.timeIntervalSince1970 > now.timeIntervalSince1970
+        return LiveClockEngine.formatWallClockTime(
+            airDate,
+            format: clockTimeFormat,
+            isFuture: isFuture,
+            calendar: calendar
+        )
     }
 
     public func logoURL(for station: Station) -> URL? {

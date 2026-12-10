@@ -85,4 +85,102 @@ final class LiveClockEngineTests: XCTestCase {
         XCTAssertEqual(LiveClockEngine.currentTrack(at: 9999, in: tracks)?.title, "Song C")
         XCTAssertNil(LiveClockEngine.currentTrack(at: 10, in: []))
     }
+
+    func testPlayableOffsetAndBroadcastDateMatchLiveTimeWithSkips() {
+        let skips = [SkipRange(start: 100, end: 200)]
+        XCTAssertEqual(LiveClockEngine.playableOffset(for: 50, duration: 1000, skips: skips), 50)
+        XCTAssertEqual(LiveClockEngine.playableOffset(for: 150, duration: 1000, skips: skips), 100)
+        XCTAssertEqual(LiveClockEngine.playableOffset(for: 250, duration: 1000, skips: skips), 150)
+
+        let refA = Date(timeIntervalSince1970: 1_795_000_000)
+        let refSameCycle = Date(timeIntervalSince1970: 1_795_000_400)
+        let nextCycleStart = floor(1_795_000_000.0 / 900.0) * 900.0 + 900.0
+        let refNextCycle = Date(timeIntervalSince1970: nextCycleStart + 10)
+
+        for rawPos in [0.0, 42.0, 99.0, 200.0, 512.0, 999.0] {
+            let airDate = LiveClockEngine.broadcastDate(
+                for: rawPos,
+                at: refA,
+                duration: 1000,
+                skips: skips,
+                epoch: 0
+            )
+            XCTAssertNotNil(airDate)
+            if let airDate {
+                let roundTrip = LiveClockEngine.liveTime(
+                    at: airDate.timeIntervalSince1970,
+                    duration: 1000,
+                    skips: skips,
+                    epoch: 0
+                )
+                XCTAssertEqual(roundTrip, floor(rawPos))
+
+                let sameCycleDate = LiveClockEngine.broadcastDate(
+                    for: rawPos,
+                    at: refSameCycle,
+                    duration: 1000,
+                    skips: skips,
+                    epoch: 0
+                )
+                XCTAssertEqual(sameCycleDate, airDate)
+
+                let nextCycleDate = LiveClockEngine.broadcastDate(
+                    for: rawPos,
+                    at: refNextCycle,
+                    duration: 1000,
+                    skips: skips,
+                    epoch: 0
+                )
+                XCTAssertEqual(
+                    nextCycleDate?.timeIntervalSince1970 ?? -1,
+                    airDate.timeIntervalSince1970 + 900,
+                    accuracy: 0.001
+                )
+            }
+        }
+
+        XCTAssertNil(LiveClockEngine.broadcastDate(for: 10, at: refA, duration: 0, skips: []))
+        XCTAssertNil(LiveClockEngine.broadcastDate(for: 10, at: refA, duration: 100, skips: [SkipRange(start: 0, end: 100)]))
+    }
+
+    func testFormatWallClockTimeUsesProvidedCalendarAndCrossesMidnight() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        var beijing = Calendar(identifier: .gregorian)
+        beijing.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+
+        let beforeMidnight = Date(timeIntervalSince1970: 1_700_006_280) // 2023-11-14 23:58:00 UTC
+        let afterMidnight = Date(timeIntervalSince1970: 1_700_006_700)  // 2023-11-15 00:05:00 UTC
+
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(beforeMidnight, calendar: utc), "23:58")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(afterMidnight, calendar: utc), "00:05")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(beforeMidnight, calendar: beijing), "07:58")
+    }
+
+    func testFormatWallClockTime12Hour24HourAndFuturePrefix() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let midnight = Date(timeIntervalSince1970: 1_700_006_700)   // 00:05 UTC
+        let noon = Date(timeIntervalSince1970: 1_700_049_600)       // 12:00 UTC
+        let lateNight = Date(timeIntervalSince1970: 1_700_006_280)  // 23:58 UTC
+
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(midnight, format: .twentyFourHour, calendar: utc), "00:05")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(noon, format: .twentyFourHour, calendar: utc), "12:00")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(lateNight, format: .twentyFourHour, calendar: utc), "23:58")
+
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(midnight, format: .twelveHour, calendar: utc), "12:05 AM")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(noon, format: .twelveHour, calendar: utc), "12:00 PM")
+        XCTAssertEqual(LiveClockEngine.formatWallClockTime(lateNight, format: .twelveHour, calendar: utc), "11:58 PM")
+
+        XCTAssertEqual(
+            LiveClockEngine.formatWallClockTime(midnight, format: .twentyFourHour, isFuture: true, calendar: utc),
+            "~00:05"
+        )
+        XCTAssertEqual(
+            LiveClockEngine.formatWallClockTime(midnight, format: .twelveHour, isFuture: true, calendar: utc),
+            "~12:05 AM"
+        )
+    }
 }

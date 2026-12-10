@@ -155,14 +155,24 @@ struct IOSTracklistSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(station.tracks) { track in
+                        ForEach(Array(station.tracks.enumerated()), id: \.element.id) { index, track in
                             let isCurrent = track.id == liveTrack?.id
+                            let edgeEffect = Self.listEdgeEffect(
+                                index: index,
+                                total: station.tracks.count,
+                                isCurrent: isCurrent
+                            )
 
                             HStack(alignment: .center, spacing: 10) {
-                                Text(track.formattedStartTime)
+                                Text(controller.formattedBroadcastTime(for: track, in: station))
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(isCurrent ? Color.pink : .secondary)
-                                    .frame(width: 50, alignment: .trailing)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                    .frame(
+                                        width: controller.clockTimeFormat == .twelveHour ? 68 : 54,
+                                        alignment: .trailing
+                                    )
 
                                 TrackLineText(
                                     track: track,
@@ -191,6 +201,8 @@ struct IOSTracklistSheet: View {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .fill(isCurrent ? Color.pink.opacity(0.15) : Color.clear)
                             }
+                            .opacity(edgeEffect.opacity)
+                            .blur(radius: edgeEffect.blur)
                             .id(track.id)
                         }
                     }
@@ -230,5 +242,21 @@ struct IOSTracklistSheet: View {
         } else {
             proxy.scrollTo(id, anchor: .center)
         }
+    }
+
+    private static func listEdgeEffect(
+        index: Int,
+        total: Int,
+        isCurrent: Bool
+    ) -> (opacity: Double, blur: CGFloat) {
+        let fadeCount = min(3, max(0, (total - 2) / 2))
+        let distanceFromEdge = min(index, total - 1 - index)
+        guard !isCurrent, fadeCount > 0, distanceFromEdge < fadeCount else {
+            return (1.0, 0.0)
+        }
+        let t = Double(distanceFromEdge) / Double(fadeCount)
+        let opacity = 0.25 + 0.75 * t
+        let blur = CGFloat(pow(1.0 - t, 1.5) * 2.8)
+        return (opacity, blur)
     }
 }

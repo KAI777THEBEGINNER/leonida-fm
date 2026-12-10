@@ -19,6 +19,13 @@ struct SettingsView: View {
                         Text(s.languageOptionTitle(option)).tag(option)
                     }
                 }
+
+                Picker(s.settingsTimeFormatLabel, selection: $controller.clockTimeFormat) {
+                    ForEach(ClockTimeFormat.allCases) { option in
+                        Text(s.clockTimeFormatTitle(option)).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
             }
 
             Section(s.settingsAppearanceSection) {

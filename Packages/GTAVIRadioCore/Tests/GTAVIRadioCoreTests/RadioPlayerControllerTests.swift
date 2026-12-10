@@ -119,4 +119,39 @@ final class RadioPlayerControllerTests: XCTestCase {
         }.value
         XCTAssertTrue(renderedOnBackground)
     }
+
+    func testClockTimeFormatPersistsAndPrefixesFutureBroadcastTimes() {
+        let controller = RadioPlayerController(defaults: defaults, autoLoad: false)
+        XCTAssertEqual(controller.clockTimeFormat, .twentyFourHour)
+
+        let pastTrack = TrackEntry(start: 60, end: 180, title: "Past Song", artist: "A")
+        let currentTrack = TrackEntry(start: 180, end: 360, title: "Live Song", artist: "B")
+        let futureTrack = TrackEntry(start: 420, end: 600, title: "Next Song", artist: "C")
+        let station = Station(
+            id: "test-fm",
+            name: "Test FM",
+            category: .music,
+            audioFile: "test.m4a",
+            duration: 600,
+            tracks: [pastTrack, currentTrack, futureTrack]
+        )
+
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Cycle starts at 1_700_006_400 (2023-11-15 00:00:00 UTC) because 1_700_006_400 % 600 == 0.
+        // At +240s (00:04:00 UTC): pastTrack aired at 00:01, currentTrack at 00:03, futureTrack at 00:07.
+        let now = Date(timeIntervalSince1970: 1_700_006_400 + 240)
+
+        XCTAssertEqual(controller.formattedBroadcastTime(for: pastTrack, in: station, at: now, calendar: utc), "00:01")
+        XCTAssertEqual(controller.formattedBroadcastTime(for: currentTrack, in: station, at: now, calendar: utc), "00:03")
+        XCTAssertEqual(controller.formattedBroadcastTime(for: futureTrack, in: station, at: now, calendar: utc), "~00:07")
+
+        controller.clockTimeFormat = .twelveHour
+        XCTAssertEqual(controller.formattedBroadcastTime(for: pastTrack, in: station, at: now, calendar: utc), "12:01 AM")
+        XCTAssertEqual(controller.formattedBroadcastTime(for: currentTrack, in: station, at: now, calendar: utc), "12:03 AM")
+        XCTAssertEqual(controller.formattedBroadcastTime(for: futureTrack, in: station, at: now, calendar: utc), "~12:07 AM")
+
+        let reloaded = RadioPlayerController(defaults: defaults, autoLoad: false)
+        XCTAssertEqual(reloaded.clockTimeFormat, .twelveHour)
+    }
 }

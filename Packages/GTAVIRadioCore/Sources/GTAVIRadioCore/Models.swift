@@ -278,6 +278,13 @@ public enum HeroFontStyle: String, CaseIterable, Codable, Identifiable, Sendable
     }
 }
 
+public enum ClockTimeFormat: String, CaseIterable, Codable, Identifiable, Sendable {
+    case twentyFourHour = "24h"
+    case twelveHour = "12h"
+
+    public var id: Self { self }
+}
+
 public enum RadioDefaults {
     public static var defaultLibraryPath: String {
         #if os(iOS)
@@ -307,5 +314,6 @@ public enum RadioDefaults {
         public static let language = "gta_vi_radio.language"
         public static let heroFontStyle = "gta_vi_radio.hero_font_style"
         public static let remoteAudioBaseURL = "gta_vi_radio.remote_audio_base_url"
+        public static let clockTimeFormat = "gta_vi_radio.clock_time_format"
     }
 }

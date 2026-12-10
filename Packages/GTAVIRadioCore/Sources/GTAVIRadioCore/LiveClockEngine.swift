@@ -55,6 +55,61 @@ public enum LiveClockEngine {
         return min(t, upper)
     }
 
+    public static func playableOffset(
+        for rawPosition: Double,
+        duration: Double,
+        skips: [SkipRange]
+    ) -> Double {
+        guard duration.isFinite, duration > 0, rawPosition.isFinite else { return 0 }
+        let clamped = min(duration, max(0, rawPosition))
+        let ranges = normalizedSkips(skips, duration: duration)
+        var skippedBefore = 0.0
+        for range in ranges {
+            if clamped <= range.start { break }
+            skippedBefore += min(clamped, range.end) - range.start
+        }
+        return max(0, clamped - skippedBefore)
+    }
+
+    public static func broadcastDate(
+        for rawPosition: Double,
+        at referenceDate: Date,
+        duration: Double,
+        skips: [SkipRange],
+        epoch: TimeInterval = 0
+    ) -> Date? {
+        guard duration.isFinite, duration > 0 else { return nil }
+        let playable = playableDuration(duration: duration, skips: skips)
+        guard playable > 0 else { return nil }
+        let elapsed = referenceDate.timeIntervalSince1970 - epoch
+        let cycleStart = epoch + floor(elapsed / playable) * playable
+        let offset = playableOffset(for: rawPosition, duration: duration, skips: skips)
+        return Date(timeIntervalSince1970: cycleStart + offset)
+    }
+
+    public static func formatWallClockTime(
+        _ date: Date,
+        format: ClockTimeFormat = .twentyFourHour,
+        isFuture: Bool = false,
+        calendar: Calendar = .current
+    ) -> String {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        let hour24 = components.hour ?? 0
+        let minute = components.minute ?? 0
+
+        let formatted: String
+        switch format {
+        case .twentyFourHour:
+            formatted = String(format: "%02d:%02d", hour24, minute)
+        case .twelveHour:
+            let isPM = hour24 >= 12
+            let hour12 = (hour24 % 12 == 0) ? 12 : (hour24 % 12)
+            formatted = String(format: "%d:%02d %@", hour12, minute, isPM ? "PM" : "AM")
+        }
+
+        return isFuture ? "~\(formatted)" : formatted
+    }
+
     public static func catchUp(
         start: Double,
         elapsedSeconds: TimeInterval,
