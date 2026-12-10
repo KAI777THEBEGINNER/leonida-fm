@@ -52,6 +52,12 @@ struct IOSMainRadioView: View {
         return max(260, column - horizontalPadding * 2)
     }
 
+    private var isEmptyLocalAudio: Bool {
+        !controller.stations.isEmpty
+            && controller.missingLocalAudioCount == controller.stations.count
+            && controller.resolvedRemoteAudioBaseURL == nil
+    }
+
     /// Screen-space Y of the first station row: quantized in 6pt steps and clamped once
     /// scrolled offscreen so the backdrop does not re-rasterize full-screen blur blurs at 120fps.
     private var firstRowTopY: CGFloat {
@@ -66,14 +72,16 @@ struct IOSMainRadioView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    IOSStationHeroView(
-                        controller: controller,
-                        contentWidth: contentWidth,
-                        horizontalPadding: horizontalPadding
-                    ) { newHeight in
-                        heroHeight = newHeight
-                    } onOpenTracklist: {
-                        activeSheet = .tracklist
+                    if !isEmptyLocalAudio {
+                        IOSStationHeroView(
+                            controller: controller,
+                            contentWidth: contentWidth,
+                            horizontalPadding: horizontalPadding
+                        ) { newHeight in
+                            heroHeight = newHeight
+                        } onOpenTracklist: {
+                            activeSheet = .tracklist
+                        }
                     }
 
                     IOSStationGridView(
@@ -108,8 +116,10 @@ struct IOSMainRadioView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                IOSNowPlayingBarView(controller: controller) {
-                    activeSheet = .tracklist
+                if !isEmptyLocalAudio {
+                    IOSNowPlayingBarView(controller: controller) {
+                        activeSheet = .tracklist
+                    }
                 }
             }
             .background {

@@ -23,6 +23,7 @@ struct LoadscreenCarouselView: View {
     @State private var showingA = true
     @State private var zCounter: Double = 1
     @State private var isPlaybackActive = false
+    @State private var monochromeAmount: Double = 1.0
 
     private let slideHoldSeconds: Double = 9.0
     private let fadeDurationSeconds: Double = 1.6
@@ -39,9 +40,13 @@ struct LoadscreenCarouselView: View {
 
     private struct SlideMedia: Sendable {
         let art: CGImage
+        let artMono: CGImage?
         let glow: CGImage?
+        let glowMono: CGImage?
         let soft: CGImage?
+        let softMono: CGImage?
         let haze: CGImage?
+        let hazeMono: CGImage?
     }
 
     private struct SlideSlot {
@@ -50,6 +55,8 @@ struct LoadscreenCarouselView: View {
         var opacity: Double = 0
         var scale: CGFloat = 1.0
         var zIndex: Double = 0
+        var zoomStartedAt: Date?
+        var zoomProgress: Double = 0
     }
 
     var body: some View {
@@ -64,7 +71,7 @@ struct LoadscreenCarouselView: View {
             ZStack {
                 Color(white: 0.08)
 
-                Group {
+                ZStack {
                     // 1. Sharp artwork base (visible in Hero and upper first album row)
                     slideLayers(in: size)
 
@@ -98,13 +105,9 @@ struct LoadscreenCarouselView: View {
                             )
                         }
                 }
-                .saturation(isPlaying ? 1.0 : 0.0)
-                .contrast(isPlaying ? 1.0 : 1.06)
-                .animation(.easeInOut(duration: 0.55), value: isPlaying)
 
                 // Darken monochrome backdrop while radio playback is paused
-                Color.black.opacity(isPlaying ? 0.0 : 0.30)
-                    .animation(.easeInOut(duration: 0.55), value: isPlaying)
+                Color.black.opacity(0.30 * monochromeAmount)
 
                 // 4. Progressive translucent black gradient scrim
                 LinearGradient(
@@ -143,9 +146,19 @@ struct LoadscreenCarouselView: View {
         .ignoresSafeArea()
         .onAppear {
             isPlaybackActive = isPlaying
+            monochromeAmount = isPlaying ? 0.0 : 1.0
         }
-        .onChange(of: isPlaying) { _, active in
-            isPlaybackActive = active
+        .onChange(of: isPlaying) { oldValue, newValue in
+            guard oldValue != newValue else { return }
+            isPlaybackActive = newValue
+            if newValue {
+                resumeActiveSlotZoom()
+            } else {
+                freezeActiveSlotZoom()
+            }
+            withAnimation(.easeInOut(duration: 0.55)) {
+                monochromeAmount = newValue ? 0.0 : 1.0
+            }
         }
         .task(id: urls) {
             await runCarousel()
@@ -167,6 +180,19 @@ struct LoadscreenCarouselView: View {
     }
 
     @ViewBuilder
+    private func dualToneResizable(_ color: CGImage, mono: CGImage?) -> some View {
+        Image(decorative: color, scale: 1.0)
+            .resizable()
+            .overlay {
+                if let mono {
+                    Image(decorative: mono, scale: 1.0)
+                        .resizable()
+                        .opacity(monochromeAmount)
+                }
+            }
+    }
+
+    @ViewBuilder
     private func slideImage(_ media: SlideMedia, slot: SlideSlot, size: CGSize) -> some View {
         if framingMode == .adaptiveMirroredFill {
             adaptiveMirroredSlide(media, slot: slot, size: size)
@@ -174,6 +200,14 @@ struct LoadscreenCarouselView: View {
             Image(decorative: media.art, scale: 1.0)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
+                .overlay {
+                    if let mono = media.artMono {
+                        Image(decorative: mono, scale: 1.0)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .opacity(monochromeAmount)
+                    }
+                }
                 .frame(width: size.width, height: size.height)
                 .scaleEffect(reduceMotion ? 1.0 : slot.scale)
                 .clipped()
@@ -194,8 +228,7 @@ struct LoadscreenCarouselView: View {
         let needsHorizontalFill = fittedW < size.width - 1
 
         if !needsVerticalFill && !needsHorizontalFill {
-            Image(decorative: media.art, scale: 1.0)
-                .resizable()
+            dualToneResizable(media.art, mono: media.artMono)
                 .frame(width: fittedW, height: fittedH)
                 .scaleEffect(reduceMotion ? 1.0 : slot.scale)
                 .frame(width: size.width, height: size.height)
@@ -219,14 +252,14 @@ struct LoadscreenCarouselView: View {
             let endPoint: UnitPoint = needsVerticalFill ? .bottom : .trailing
 
             ZStack {
-                Image(decorative: media.glow ?? media.art, scale: 1.0)
-                    .resizable()
+                dualToneResizable(media.glow ?? media.art, mono: media.glowMono ?? media.artMono)
                     .frame(width: size.width * 1.12, height: size.height * 1.12)
                     .position(x: size.width * 0.5, y: size.height * 0.5)
 
                 ZStack {
                     mirroredStrip(
                         media.haze ?? media.art,
+                        mono: media.hazeMono ?? media.artMono,
                         fittedW: fittedW,
                         fittedH: fittedH,
                         vertical: needsVerticalFill
@@ -246,6 +279,7 @@ struct LoadscreenCarouselView: View {
 
                     mirroredStrip(
                         media.soft ?? media.art,
+                        mono: media.softMono ?? media.artMono,
                         fittedW: fittedW,
                         fittedH: fittedH,
                         vertical: needsVerticalFill
@@ -263,8 +297,7 @@ struct LoadscreenCarouselView: View {
                         )
                     }
 
-                    Image(decorative: media.art, scale: 1.0)
-                        .resizable()
+                    dualToneResizable(media.art, mono: media.artMono)
                         .frame(width: fittedW, height: fittedH)
                         .mask {
                             LinearGradient(
@@ -293,40 +326,35 @@ struct LoadscreenCarouselView: View {
     @ViewBuilder
     private func mirroredStrip(
         _ cgImage: CGImage,
+        mono: CGImage?,
         fittedW: CGFloat,
         fittedH: CGFloat,
         vertical: Bool
     ) -> some View {
         if vertical {
             VStack(spacing: 0) {
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
                     .scaleEffect(x: 1, y: -1)
 
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
 
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
                     .scaleEffect(x: 1, y: -1)
             }
             .frame(width: fittedW, height: fittedH * 3)
         } else {
             HStack(spacing: 0) {
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
                     .scaleEffect(x: -1, y: 1)
 
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
 
-                Image(decorative: cgImage, scale: 1.0)
-                    .resizable()
+                dualToneResizable(cgImage, mono: mono)
                     .frame(width: fittedW, height: fittedH)
                     .scaleEffect(x: -1, y: 1)
             }
@@ -423,6 +451,52 @@ struct LoadscreenCarouselView: View {
         }
     }
 
+    private func freezeActiveSlotZoom() {
+        let now = Date()
+        let activeIsA = showingA
+        let zoomTarget = targetZoomScale
+        let zoomDuration = max(zoomDurationSeconds, 0.1)
+        var targetScale: CGFloat?
+
+        updateSlot(isA: activeIsA) { slot in
+            guard let startedAt = slot.zoomStartedAt else { return }
+            let elapsed = max(0, now.timeIntervalSince(startedAt))
+            slot.zoomProgress = min(1.0, slot.zoomProgress + elapsed / zoomDuration)
+            slot.zoomStartedAt = nil
+            targetScale = 1.0 + (zoomTarget - 1.0) * CGFloat(slot.zoomProgress)
+        }
+
+        if let targetScale {
+            withAnimation(.easeOut(duration: 0.45)) {
+                updateSlot(isA: activeIsA) { slot in
+                    slot.scale = targetScale
+                }
+            }
+        }
+    }
+
+    private func resumeActiveSlotZoom() {
+        guard !reduceMotion else { return }
+        let activeIsA = showingA
+        let zoomTarget = targetZoomScale
+        let zoomDuration = zoomDurationSeconds
+        var remainingDuration: Double?
+
+        updateSlot(isA: activeIsA) { slot in
+            guard slot.media != nil, slot.zoomProgress < 0.999 else { return }
+            slot.zoomStartedAt = Date()
+            remainingDuration = max(0.2, zoomDuration * (1.0 - slot.zoomProgress))
+        }
+
+        if let remainingDuration {
+            withAnimation(.linear(duration: remainingDuration)) {
+                updateSlot(isA: activeIsA) { slot in
+                    slot.scale = zoomTarget
+                }
+            }
+        }
+    }
+
     private func waitUntilPlaybackActive() async {
         while !Task.isCancelled && !isPlaybackActive {
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -471,6 +545,8 @@ struct LoadscreenCarouselView: View {
             guard !Task.isCancelled else { return }
 
             if !reduceMotion && isPlaybackActive {
+                slotA.zoomStartedAt = Date()
+                slotA.zoomProgress = 0
                 withAnimation(.linear(duration: zoomDurationSeconds)) {
                     slotA.scale = zoomTarget
                 }
@@ -506,12 +582,29 @@ struct LoadscreenCarouselView: View {
             try? await Task.sleep(nanoseconds: 50_000_000)
             guard !Task.isCancelled else { break }
 
+            if !isPlaybackActive {
+                withoutAnimation {
+                    updateSlot(isA: incomingIsA) { slot in
+                        slot = SlideSlot()
+                    }
+                }
+                await waitUntilPlaybackActive()
+                continue
+            }
+
+            currentIndex = nextIndex
+            showingA.toggle()
+
             withAnimation(.easeInOut(duration: fadeDurationSeconds)) {
                 updateSlot(isA: incomingIsA) { slot in
                     slot.opacity = 1.0
                 }
             }
             if !reduceMotion {
+                updateSlot(isA: incomingIsA) { slot in
+                    slot.zoomStartedAt = Date()
+                    slot.zoomProgress = 0
+                }
                 withAnimation(.linear(duration: zoomDurationSeconds)) {
                     updateSlot(isA: incomingIsA) { slot in
                         slot.scale = zoomTarget
@@ -528,9 +621,6 @@ struct LoadscreenCarouselView: View {
                     slot.opacity = 0
                 }
             }
-
-            currentIndex = nextIndex
-            showingA.toggle()
         }
     }
 
@@ -549,8 +639,18 @@ struct LoadscreenCarouselView: View {
             guard let art = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) else {
                 return nil
             }
+            let artMono = makeMonochromeVariant(from: art)
             guard includeMirroredLayers else {
-                return SlideMedia(art: art, glow: nil, soft: nil, haze: nil)
+                return SlideMedia(
+                    art: art,
+                    artMono: artMono,
+                    glow: nil,
+                    glowMono: nil,
+                    soft: nil,
+                    softMono: nil,
+                    haze: nil,
+                    hazeMono: nil
+                )
             }
             let glow = makeMirroredBlurVariant(
                 from: art,
@@ -573,8 +673,30 @@ struct LoadscreenCarouselView: View {
                 saturation: 1.08,
                 brightnessGain: 0.86
             )
-            return SlideMedia(art: art, glow: glow, soft: soft, haze: haze)
+            return SlideMedia(
+                art: art,
+                artMono: artMono,
+                glow: glow,
+                glowMono: glow.flatMap(makeMonochromeVariant(from:)),
+                soft: soft,
+                softMono: soft.flatMap(makeMonochromeVariant(from:)),
+                haze: haze,
+                hazeMono: haze.flatMap(makeMonochromeVariant(from:))
+            )
         }.value
+    }
+
+    private nonisolated static func makeMonochromeVariant(from image: CGImage) -> CGImage? {
+        let base = CIImage(cgImage: image)
+        let output = base.applyingFilter(
+            "CIColorControls",
+            parameters: [
+                kCIInputSaturationKey: 0.0,
+                kCIInputContrastKey: 1.06
+            ]
+        )
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        return ciContext.createCGImage(output, from: base.extent, format: .RGBA8, colorSpace: colorSpace)
     }
 
     /// Pre-bakes a seamless blurred tile by tiling the downscaled artwork in a 3x3 mirrored grid

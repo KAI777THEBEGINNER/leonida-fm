@@ -10,6 +10,7 @@ struct GTAVIRadioApp: App {
     init() {
         HeroFontCatalog.shared.registerBundledFonts()
         HeroFontCatalog.shared.refreshSystemFonts()
+        HeroFontCatalog.shared.ensurePricedownAvailableIfNeeded()
     }
 
     var body: some Scene {

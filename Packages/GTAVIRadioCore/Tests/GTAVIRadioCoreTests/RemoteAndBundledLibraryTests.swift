@@ -1,3 +1,5 @@
+import Foundation
+import os
 import XCTest
 @testable import GTAVIRadioCore
 
@@ -288,7 +290,11 @@ final class RemoteAudioSettingsTests: XCTestCase {
         tempURLs.append(libraryDir)
         defaults.set(libraryDir.path, forKey: RadioDefaults.Keys.libraryPath)
 
-        let controller = RadioPlayerController(defaults: defaults, bundledMetadataURL: bundledDir)
+        let controller = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: nil
+        )
 
         XCTAssertNil(controller.libraryError)
         XCTAssertEqual(controller.stations.count, 1)
@@ -317,7 +323,11 @@ final class RemoteAudioSettingsTests: XCTestCase {
         )
 
         // Persisted value survives a fresh controller.
-        let reloaded = RadioPlayerController(defaults: defaults, bundledMetadataURL: bundledDir)
+        let reloaded = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: nil
+        )
         XCTAssertEqual(reloaded.remoteAudioBaseURLString, "https://cdn.example.com/radio")
         XCTAssertNotNil(reloaded.resolvedRemoteAudioBaseURL)
         XCTAssertTrue(reloaded.missingAudioIDs.isEmpty)
@@ -397,4 +407,305 @@ final class RemoteAudioSettingsTests: XCTestCase {
         )
         XCTAssertEqual(withRemote.audioURL(for: flashFM).standardizedFileURL, slugFile.standardizedFileURL)
     }
+
+    func testImportLocalAudioFilesCopiesM4AAndReloadsLibrary() throws {
+        let bundledDir = try makeTempDirectory("bundled-import")
+        try LibraryFixture.writeMetadata(into: bundledDir)
+
+        let libraryDir = try makeTempDirectory("library-import")
+        let sourceDir = try makeTempDirectory("source-import")
+        let validM4A = sourceDir.appendingPathComponent("Flash FM.m4a")
+        let ignoredTxt = sourceDir.appendingPathComponent("readme.txt")
+        try Data("fake-m4a-bytes".utf8).write(to: validM4A)
+        try Data("ignored".utf8).write(to: ignoredTxt)
+
+        defaults.set(libraryDir.path, forKey: RadioDefaults.Keys.libraryPath)
+        let controller = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: nil
+        )
+        XCTAssertEqual(controller.missingLocalAudioCount, 1)
+
+        let imported = controller.importLocalAudioFiles(from: [validM4A, ignoredTxt])
+        XCTAssertEqual(imported, 1)
+        XCTAssertEqual(controller.missingLocalAudioCount, 0)
+        XCTAssertTrue(controller.missingAudioIDs.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: libraryDir.appendingPathComponent("Flash FM.m4a").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: libraryDir.appendingPathComponent("readme.txt").path))
+    }
+
+    func testOfflineAudioDownloadFetchesMissingWithSlugFallbackAndSkipsExisting() async throws {
+        let bundledDir = try makeTempDirectory("bundled-download")
+        let fm = FileManager.default
+        let logos = bundledDir.appendingPathComponent("logos", isDirectory: true)
+        let loadscreens = bundledDir.appendingPathComponent("loadscreens", isDirectory: true)
+        try fm.createDirectory(at: logos, withIntermediateDirectories: true)
+        try fm.createDirectory(at: loadscreens, withIntermediateDirectories: true)
+
+        let twoStationManifest = """
+        {
+          "schemaVersion": 1,
+          "syncedAt": "2026-01-01T00:00:00Z",
+          "sourceRepo": "ShrikarT/gta-radio-player",
+          "clockEpochSeconds": 1735689600,
+          "loadscreens": [],
+          "stations": [
+            {
+              "id": "flash-fm",
+              "name": "Flash FM",
+              "category": "music",
+              "audioFile": "Flash FM.m4a",
+              "duration": 1000,
+              "skips": [],
+              "tracks": []
+            },
+            {
+              "id": "v-rock",
+              "name": "V-Rock",
+              "category": "music",
+              "audioFile": "V-Rock.m4a",
+              "duration": 1000,
+              "skips": [],
+              "tracks": []
+            }
+          ]
+        }
+        """
+        try Data(twoStationManifest.utf8).write(to: bundledDir.appendingPathComponent("manifest.json"))
+
+        let libraryDir = try makeTempDirectory("library-download")
+        // Pre-populate V-Rock so only Flash FM should be downloaded.
+        try Data("existing-vrock".utf8).write(to: libraryDir.appendingPathComponent("V-Rock.m4a"))
+
+        defaults.set(libraryDir.path, forKey: RadioDefaults.Keys.libraryPath)
+        let controller = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: nil
+        )
+        controller.applyRemoteAudioBaseURL("https://mock.local/radio")
+        XCTAssertEqual(controller.missingLocalAudioCount, 1)
+
+        MockAudioURLProtocol.setHandler { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/Flash%20FM.m4a") || path.hasSuffix("/Flash FM.m4a") {
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+                return (resp, Data())
+            }
+            if path.hasSuffix("/flash-fm.m4a") {
+                let payload = Data("downloaded-flash-fm-audio".utf8)
+                let resp = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Length": "\(payload.count)"]
+                )!
+                return (resp, payload)
+            }
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            return (resp, Data())
+        }
+        defer { MockAudioURLProtocol.setHandler(nil) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockAudioURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        controller.startOfflineAudioDownload(session: session)
+        for _ in 0..<100 {
+            if let progress = controller.downloadProgress, !progress.isRunning {
+                break
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        let finalProgress = try XCTUnwrap(controller.downloadProgress)
+        XCTAssertFalse(finalProgress.isRunning)
+        XCTAssertEqual(finalProgress.totalCount, 1)
+        XCTAssertEqual(finalProgress.completedCount, 1)
+        XCTAssertTrue(finalProgress.failedStationIDs.isEmpty)
+        XCTAssertEqual(controller.missingLocalAudioCount, 0)
+
+        let downloadedData = try Data(contentsOf: libraryDir.appendingPathComponent("Flash FM.m4a"))
+        XCTAssertEqual(String(data: downloadedData, encoding: .utf8), "downloaded-flash-fm-audio")
+        let untouchedVRock = try Data(contentsOf: libraryDir.appendingPathComponent("V-Rock.m4a"))
+        XCTAssertEqual(String(data: untouchedVRock, encoding: .utf8), "existing-vrock")
+    }
+
+    func testDefaultRemoteAudioBaseURLFallbackAndOverride() throws {
+        let bundledDir = try makeTempDirectory("bundled-default-mirror")
+        try LibraryFixture.writeMetadata(into: bundledDir)
+
+        let libraryDir = try makeTempDirectory("library-default-mirror")
+        defaults.set(libraryDir.path, forKey: RadioDefaults.Keys.libraryPath)
+
+        let defaultMirror = try XCTUnwrap(URL(string: "https://mirror.example.com"))
+        let controller = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: defaultMirror
+        )
+
+        XCTAssertTrue(controller.remoteAudioBaseURLString.isEmpty)
+        XCTAssertNil(controller.resolvedRemoteAudioBaseURL)
+        XCTAssertEqual(controller.effectiveRemoteAudioBaseURL, defaultMirror)
+        XCTAssertTrue(controller.missingAudioIDs.isEmpty)
+        XCTAssertEqual(controller.missingLocalAudioCount, 1)
+
+        let station = try XCTUnwrap(controller.stations.first(where: { $0.id == "flash-fm" }))
+        XCTAssertEqual(
+            controller.library?.audioURL(for: station).absoluteString,
+            "https://mirror.example.com/Flash%20FM.m4a"
+        )
+
+        // Custom remote URL overrides the default mirror.
+        controller.applyRemoteAudioBaseURL("https://custom.example.com/radio")
+        XCTAssertEqual(
+            controller.effectiveRemoteAudioBaseURL?.absoluteString,
+            "https://custom.example.com/radio"
+        )
+        XCTAssertEqual(
+            controller.library?.audioURL(for: station).absoluteString,
+            "https://custom.example.com/radio/Flash%20FM.m4a"
+        )
+
+        // Clearing custom URL falls back to the default mirror.
+        controller.applyRemoteAudioBaseURL("")
+        XCTAssertEqual(controller.effectiveRemoteAudioBaseURL, defaultMirror)
+        XCTAssertEqual(
+            controller.library?.audioURL(for: station).absoluteString,
+            "https://mirror.example.com/Flash%20FM.m4a"
+        )
+
+        // Local .m4a still takes priority over the default remote mirror.
+        let localURL = libraryDir.appendingPathComponent("Flash FM.m4a")
+        try Data("local-audio".utf8).write(to: localURL)
+        controller.reloadLibrary()
+        XCTAssertEqual(controller.missingLocalAudioCount, 0)
+        XCTAssertEqual(controller.library?.audioURL(for: station).standardizedFileURL, localURL.standardizedFileURL)
+    }
+
+    func testOfflineAudioDownloadSelectedStationsOnlyAndTracksBytes() async throws {
+        let bundledDir = try makeTempDirectory("bundled-selective-download")
+        let fm = FileManager.default
+        let logos = bundledDir.appendingPathComponent("logos", isDirectory: true)
+        let loadscreens = bundledDir.appendingPathComponent("loadscreens", isDirectory: true)
+        try fm.createDirectory(at: logos, withIntermediateDirectories: true)
+        try fm.createDirectory(at: loadscreens, withIntermediateDirectories: true)
+
+        let twoStationManifest = """
+        {
+          "schemaVersion": 1,
+          "syncedAt": "2026-01-01T00:00:00Z",
+          "sourceRepo": "ShrikarT/gta-radio-player",
+          "clockEpochSeconds": 1735689600,
+          "loadscreens": [],
+          "stations": [
+            {
+              "id": "flash-fm",
+              "name": "Flash FM",
+              "category": "music",
+              "audioFile": "Flash FM.m4a",
+              "duration": 1000,
+              "skips": [],
+              "tracks": []
+            },
+            {
+              "id": "v-rock",
+              "name": "V-Rock",
+              "category": "music",
+              "audioFile": "V-Rock.m4a",
+              "duration": 1000,
+              "skips": [],
+              "tracks": []
+            }
+          ]
+        }
+        """
+        try Data(twoStationManifest.utf8).write(to: bundledDir.appendingPathComponent("manifest.json"))
+
+        let libraryDir = try makeTempDirectory("library-selective-download")
+        defaults.set(libraryDir.path, forKey: RadioDefaults.Keys.libraryPath)
+        let controller = RadioPlayerController(
+            defaults: defaults,
+            bundledMetadataURL: bundledDir,
+            defaultRemoteAudioBaseURL: nil
+        )
+        controller.applyRemoteAudioBaseURL("https://mock.local/radio")
+        XCTAssertEqual(controller.missingLocalAudioCount, 2)
+
+        MockAudioURLProtocol.setHandler { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/Flash%20FM.m4a") || path.hasSuffix("/Flash FM.m4a") {
+                let payload = Data("selective-flash-fm-audio".utf8)
+                let resp = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Length": "\(payload.count)"]
+                )!
+                return (resp, payload)
+            }
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            return (resp, Data())
+        }
+        defer { MockAudioURLProtocol.setHandler(nil) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockAudioURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        controller.startOfflineAudioDownload(stationIDs: ["flash-fm"], session: session)
+        for _ in 0..<100 {
+            if let progress = controller.downloadProgress, !progress.isRunning {
+                break
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        let finalProgress = try XCTUnwrap(controller.downloadProgress)
+        XCTAssertFalse(finalProgress.isRunning)
+        XCTAssertEqual(finalProgress.totalCount, 1)
+        XCTAssertEqual(finalProgress.completedCount, 1)
+        XCTAssertTrue(finalProgress.failedStationIDs.isEmpty)
+        XCTAssertGreaterThan(finalProgress.downloadedBytes, 0)
+        XCTAssertGreaterThan(finalProgress.totalExpectedBytes, 0)
+        XCTAssertEqual(finalProgress.percentageInt, 100)
+        XCTAssertEqual(controller.missingLocalAudioCount, 1)
+
+        XCTAssertTrue(fm.fileExists(atPath: libraryDir.appendingPathComponent("Flash FM.m4a").path))
+        XCTAssertFalse(fm.fileExists(atPath: libraryDir.appendingPathComponent("V-Rock.m4a").path))
+    }
+}
+
+private final class MockAudioURLProtocol: URLProtocol, @unchecked Sendable {
+    private static let handlerLock = OSAllocatedUnfairLock<(@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?>(initialState: nil)
+
+    static func setHandler(_ handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?) {
+        handlerLock.withLock { $0 = handler }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let handler = Self.handlerLock.withLock { $0 }
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if !data.isEmpty {
+                client?.urlProtocol(self, didLoad: data)
+            }
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

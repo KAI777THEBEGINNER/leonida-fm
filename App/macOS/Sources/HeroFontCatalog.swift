@@ -34,6 +34,7 @@ final class HeroFontCatalog {
     static let shared = HeroFontCatalog()
 
     static let pricedownDownloadURL = URL(string: "https://www.dafont.com/pricedown.font")!
+    static let pricedownMirrorURL = URL(string: "\(RadioDefaults.defaultRemoteAudioBaseURL)/Pricedown%20Bl.otf")!
 
     private static let preferredPricedownNames = [
         "PricedownBl-Regular",
@@ -44,12 +45,23 @@ final class HeroFontCatalog {
     ]
 
     private(set) var pricedownPostScriptName: String?
+    private(set) var isDownloadingPricedown: Bool = false
+    private(set) var pricedownDownloadError: String?
+    #if DEBUG
+    var previewEmptyPricedown: Bool = false
+    #endif
     private var didRegisterBundledFonts = false
+    private var didAttemptAutoDownloadPricedown = false
     private var registeredUserFontPaths: Set<String> = []
     private var registeredUserPostScriptNames: [String] = []
 
     var isPricedownInstalled: Bool {
-        pricedownPostScriptName != nil
+        #if DEBUG
+        if previewEmptyPricedown {
+            return false
+        }
+        #endif
+        return pricedownPostScriptName != nil
     }
 
     private init() {}
@@ -73,13 +85,17 @@ final class HeroFontCatalog {
     }
 
     func registerUserFonts() {
-        #if os(iOS)
         let fm = FileManager.default
-        guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-        let searchRoots = [
-            docsURL.appendingPathComponent("Fonts", isDirectory: true),
-            docsURL
-        ]
+        var searchRoots: [URL] = []
+        if let fontsDir = Self.persistentFontsDirectoryURL() {
+            searchRoots.append(fontsDir)
+        }
+        #if os(iOS)
+        if let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+            searchRoots.append(docsURL)
+        }
+        #endif
+
         for root in searchRoots {
             let children = (try? fm.contentsOfDirectory(
                 at: root,
@@ -92,6 +108,19 @@ final class HeroFontCatalog {
                 registerUserFontFile(at: url)
             }
         }
+    }
+
+    private static func persistentFontsDirectoryURL(usingPreviewTemp: Bool = false) -> URL? {
+        let fm = FileManager.default
+        if usingPreviewTemp {
+            return fm.temporaryDirectory.appendingPathComponent("LeonidaFM-EmptyPreview-Fonts", isDirectory: true)
+        }
+        #if os(iOS)
+        return fm.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Fonts", isDirectory: true)
+        #else
+        return fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Leonida FM/Fonts", isDirectory: true)
         #endif
     }
 
@@ -143,9 +172,67 @@ final class HeroFontCatalog {
         registeredUserFontPaths.remove(destURL.standardizedFileURL.path)
         let registered = registerUserFontFile(at: destURL)
         refreshSystemFonts()
-        return isPricedownInstalled || registered
+        let installed = isPricedownInstalled || registered
+        #if DEBUG
+        if installed {
+            previewEmptyPricedown = false
+        }
+        #endif
+        return installed
     }
     #endif
+
+    func ensurePricedownAvailableIfNeeded() {
+        refreshSystemFonts()
+        guard !isPricedownInstalled, !isDownloadingPricedown, !didAttemptAutoDownloadPricedown else {
+            return
+        }
+        didAttemptAutoDownloadPricedown = true
+        Task { [weak self] in
+            await self?.downloadPricedownFont()
+        }
+    }
+
+    func downloadPricedownFont(session: URLSession = .shared) async {
+        guard !isDownloadingPricedown else { return }
+        isDownloadingPricedown = true
+        pricedownDownloadError = nil
+        defer { isDownloadingPricedown = false }
+
+        do {
+            let (data, response) = try await session.data(from: Self.pricedownMirrorURL)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            guard !data.isEmpty else {
+                throw URLError(.cannotDecodeRawData)
+            }
+
+            let fm = FileManager.default
+            #if DEBUG
+            let usePreviewDir = previewEmptyPricedown
+            #else
+            let usePreviewDir = false
+            #endif
+
+            guard let fontsDir = Self.persistentFontsDirectoryURL(usingPreviewTemp: usePreviewDir) else {
+                throw URLError(.fileDoesNotExist)
+            }
+
+            try fm.createDirectory(at: fontsDir, withIntermediateDirectories: true)
+            let destURL = fontsDir.appendingPathComponent("Pricedown Bl.otf", isDirectory: false)
+            try data.write(to: destURL, options: .atomic)
+
+            #if DEBUG
+            previewEmptyPricedown = false
+            #endif
+            registeredUserFontPaths.remove(destURL.standardizedFileURL.path)
+            _ = registerUserFontFile(at: destURL)
+            refreshSystemFonts()
+        } catch {
+            pricedownDownloadError = error.localizedDescription
+        }
+    }
 
     func refreshSystemFonts() {
         registerUserFonts()

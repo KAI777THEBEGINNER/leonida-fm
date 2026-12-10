@@ -392,6 +392,56 @@ public struct RadioStrings: Equatable, Sendable {
         isEnglish ? "Pricedown active on this device" : "已启用 Pricedown 经典字体"
     }
 
+    public var iosDownloadPricedownButton: String {
+        isEnglish ? "Download Pricedown Font" : "下载 Pricedown 字体"
+    }
+
+    public var iosDownloadingFontStatus: String {
+        isEnglish ? "Downloading font…" : "正在下载字体…"
+    }
+
+    public var iosImportAudioFilesButton: String {
+        isEnglish ? "Import .m4a Files from Files…" : "从「文件」导入 .m4a 音频…"
+    }
+
+    public func iosDownloadOfflineButton(missingCount: Int) -> String {
+        isEnglish
+            ? "Download to Device (\(missingCount) Stations)"
+            : "下载保存到本机（\(missingCount) 个电台）"
+    }
+
+    public var iosDownloadCancelButton: String {
+        isEnglish ? "Cancel Download" : "取消下载"
+    }
+
+    public func iosDownloadProgressLabel(completed: Int, total: Int, stationName: String) -> String {
+        let index = min(completed + 1, max(1, total))
+        return isEnglish
+            ? "Downloading \(index)/\(total): \(stationName)"
+            : "正在下载 \(index)/\(total)：\(stationName)"
+    }
+
+    public func iosDownloadCompleteSummary(downloaded: Int, failed: Int) -> String {
+        if failed == 0 {
+            return isEnglish
+                ? "Downloaded \(downloaded) stations"
+                : "已下载 \(downloaded) 个电台到本地"
+        }
+        return isEnglish
+            ? "Downloaded \(downloaded) stations (\(failed) failed)"
+            : "已下载 \(downloaded) 个电台（\(failed) 个失败）"
+    }
+
+    public func iosImportedFilesNotice(count: Int) -> String {
+        isEnglish ? "Imported \(count) audio file(s)" : "已导入 \(count) 个音频文件"
+    }
+
+    public var iosAudioSourcePhoneTip: String {
+        isEnglish
+            ? "No computer needed: paste any byte-range HTTP(S) mirror URL above to stream or download offline, or import .m4a files from the Files app."
+            : "无需电脑：在上方填入支持 Range 的 HTTP(S) 音频源地址即可在线串流或一键拉取到本机离线播放；也可直接从系统「文件」导入已下载的 .m4a。"
+    }
+
     // MARK: - Remote Audio Source & Onboarding
 
     public var noAudioConfiguredBanner: String {
@@ -482,6 +532,84 @@ public struct RadioStrings: Equatable, Sendable {
 
     public var settingsSourceStatusMetadataOnly: String {
         isEnglish ? "Metadata only · no audio yet" : "仅元数据 · 暂无音频"
+    }
+
+    public func settingsSourceStatusLocalAndRemote(localReady: Int, total: Int) -> String {
+        isEnglish
+            ? "Local \(localReady)/\(total) · Remote mirror"
+            : "本地 \(localReady)/\(total) · 远程镜像"
+    }
+
+    public var settingsCustomRemoteDisclosureTitle: String {
+        isEnglish ? "Custom Remote Download URL" : "自定义远程拉取地址"
+    }
+
+    public var iosDefaultRemoteDisclaimer: String {
+        isEnglish
+            ? "Uses a community-hosted mirror (unofficial). Tap to download."
+            : "默认使用社区托管镜像（非官方源），点击即可下载。"
+    }
+
+    public var iosRemoteDownloadRowTitle: String {
+        isEnglish ? "Download to Device" : "下载保存到本机"
+    }
+
+    public var iosDownloadedStatus: String {
+        isEnglish ? "Downloaded" : "已下载"
+    }
+
+    public var iosSelectStationsSheetTitle: String {
+        isEnglish ? "Select Stations" : "选择要下载的电台"
+    }
+
+    public var iosSelectAllButton: String {
+        isEnglish ? "Select All" : "全选"
+    }
+
+    public var iosDeselectAllButton: String {
+        isEnglish ? "Clear" : "全不选"
+    }
+
+    public var iosCancelButton: String {
+        isEnglish ? "Cancel" : "取消"
+    }
+
+    public func iosStartDownloadButton(count: Int, sizeText: String) -> String {
+        isEnglish
+            ? "Download \(count) Stations (\(sizeText))"
+            : "开始下载（\(count) 个 · \(sizeText)）"
+    }
+
+    public func iosDownloadProgressBytesLabel(downloadedText: String, totalText: String, percent: Int) -> String {
+        "\(downloadedText) / \(totalText) · \(percent)%"
+    }
+
+    public func iosSelectedSummary(count: Int, sizeText: String) -> String {
+        isEnglish
+            ? "\(count) selected · \(sizeText)"
+            : "已选 \(count) 个 · \(sizeText)"
+    }
+
+    public var iosEmptyLibraryTitle: String {
+        isEnglish ? "No Downloaded Stations" : "暂无本地电台"
+    }
+
+    public var iosNoLocalAudioBanner: String {
+        isEnglish
+            ? "Open Settings (top-right gear) to download stations."
+            : "请点击右上角齿轮设置前往下载"
+    }
+
+    public var iosOpenDownloadSettingsCTA: String {
+        isEnglish ? "Download Stations" : "下载电台"
+    }
+
+    public var iosEmptyAudioHintPrefix: String {
+        isEnglish ? "Tap " : "请点击右上角 "
+    }
+
+    public var iosEmptyAudioHintSuffix: String {
+        isEnglish ? " in the top-right to download stations." : " 前往下载"
     }
 
     // MARK: - NSOpenPanel

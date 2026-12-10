@@ -14,6 +14,7 @@ public final class RadioPlayerController {
     public private(set) var playbackNotice: String?
     public private(set) var liveClockDate: Date = Date()
     public private(set) var starredStationIDs: Set<String>
+    public private(set) var downloadProgress: AudioDownloadProgress?
 
     public var libraryURL: URL {
         didSet {
@@ -93,9 +94,17 @@ public final class RadioPlayerController {
         }
     }
 
-    /// Validated remote root used for streaming; `nil` for invalid or empty input.
+    /// Built-in default remote audio mirror used when no custom remote URL is configured.
+    public let defaultRemoteAudioBaseURL: URL?
+
+    /// Validated custom remote root used for streaming; `nil` for invalid or empty input.
     public var resolvedRemoteAudioBaseURL: URL? {
         Self.validatedRemoteAudioBaseURL(from: remoteAudioBaseURLString)
+    }
+
+    /// Active remote base URL (user override first, otherwise the built-in default mirror).
+    public var effectiveRemoteAudioBaseURL: URL? {
+        resolvedRemoteAudioBaseURL ?? defaultRemoteAudioBaseURL
     }
 
     /// Shared validation so Settings can flag bad input before it is applied.
@@ -134,6 +143,7 @@ public final class RadioPlayerController {
     private var tuneGeneration: UInt64 = 0
     private var fadeTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
+    private var downloadTask: Task<Void, Never>?
     private var timeObserverToken: Any?
     private var endObserver: NSObjectProtocol?
     private var itemFailureObserver: NSObjectProtocol?
@@ -150,11 +160,13 @@ public final class RadioPlayerController {
         loader: any RadioLibraryLoading = LocalDirectoryLibraryLoader(),
         autoLoad: Bool = true,
         bundledMetadataURL: URL? = Bundle.main.resourceURL?
-            .appendingPathComponent("BundledMetadata", isDirectory: true)
+            .appendingPathComponent("BundledMetadata", isDirectory: true),
+        defaultRemoteAudioBaseURL: URL? = URL(string: RadioDefaults.defaultRemoteAudioBaseURL)
     ) {
         self.defaults = defaults
         self.loader = loader
         self.bundledMetadataURL = bundledMetadataURL
+        self.defaultRemoteAudioBaseURL = defaultRemoteAudioBaseURL
         self.favoritesStore = StationFavoritesStore(defaults: defaults)
         self.starredStationIDs = favoritesStore.starredIDs
         self.noiseSynthesizer = RadioNoiseSynthesizer()
@@ -337,7 +349,7 @@ public final class RadioPlayerController {
             let loaded = try loader.load(
                 from: directoryURL,
                 fallbackMetadataURL: bundledMetadataURL,
-                audioBaseURL: resolvedRemoteAudioBaseURL
+                audioBaseURL: effectiveRemoteAudioBaseURL
             )
             applyLoadedLibrary(loaded)
         } catch {
@@ -363,7 +375,7 @@ public final class RadioPlayerController {
             let loaded = try loader.load(
                 from: url,
                 fallbackMetadataURL: nil,
-                audioBaseURL: resolvedRemoteAudioBaseURL
+                audioBaseURL: effectiveRemoteAudioBaseURL
             )
             securityScope.adopt(url, acquiredInCaller: didStartTemp)
             persistLibraryBookmark(for: url)
@@ -438,6 +450,294 @@ public final class RadioPlayerController {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         remoteAudioBaseURLString = trimmed
         loadLibrary(from: libraryURL)
+    }
+
+    private var audioStorageDirectoryURL: URL {
+        library?.directoryURL ?? libraryURL
+    }
+
+    public var missingLocalAudioCount: Int {
+        let targetDir = audioStorageDirectoryURL
+        return stations.filter {
+            LoadedRadioLibrary.existingLocalAudioURL(for: $0, in: targetDir) == nil
+        }.count
+    }
+
+    @discardableResult
+    public func importLocalAudioFiles(from urls: [URL]) -> Int {
+        guard !urls.isEmpty else { return 0 }
+        let fm = FileManager.default
+        let destinationDir = audioStorageDirectoryURL
+        do {
+            try fm.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+        } catch {
+            return 0
+        }
+
+        var importedCount = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer {
+                if scoped {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            guard url.pathExtension.lowercased() == "m4a" else { continue }
+            let destination = destinationDir.appendingPathComponent(url.lastPathComponent)
+            if destination.standardizedFileURL == url.standardizedFileURL {
+                importedCount += 1
+                continue
+            }
+            do {
+                if fm.fileExists(atPath: destination.path) {
+                    try fm.removeItem(at: destination)
+                }
+                try fm.copyItem(at: url, to: destination)
+                importedCount += 1
+            } catch {
+                continue
+            }
+        }
+
+        if importedCount > 0 {
+            reloadLibrary()
+        }
+        return importedCount
+    }
+
+    public func isLocallyDownloaded(_ station: Station) -> Bool {
+        LoadedRadioLibrary.existingLocalAudioURL(for: station, in: audioStorageDirectoryURL) != nil
+    }
+
+    public func startOfflineAudioDownload(
+        stationIDs: Set<String>? = nil,
+        session: URLSession = .shared
+    ) {
+        guard let baseURL = effectiveRemoteAudioBaseURL else { return }
+        downloadTask?.cancel()
+        downloadTask = nil
+
+        let targetDir = audioStorageDirectoryURL
+        let targets = stations.filter { station in
+            guard !isLocallyDownloaded(station) else { return false }
+            if let stationIDs {
+                return stationIDs.contains(station.id)
+            }
+            return true
+        }
+        guard !targets.isEmpty else {
+            downloadProgress = AudioDownloadProgress(
+                completedCount: 0,
+                totalCount: 0,
+                isRunning: false
+            )
+            return
+        }
+
+        let initialExpectedBytes = targets.reduce(Int64(0)) { $0 + RadioDefaults.estimatedByteSize(for: $1) }
+        do {
+            try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        } catch {
+            downloadProgress = AudioDownloadProgress(
+                completedCount: 0,
+                totalCount: targets.count,
+                downloadedBytes: 0,
+                totalExpectedBytes: initialExpectedBytes,
+                failedStationIDs: targets.map(\.id),
+                isRunning: false,
+                errorMessage: error.localizedDescription
+            )
+            return
+        }
+
+        let total = targets.count
+        downloadProgress = AudioDownloadProgress(
+            completedCount: 0,
+            totalCount: total,
+            currentStationName: targets.first.map { strings.stationName(for: $0) },
+            currentStationFraction: 0,
+            downloadedBytes: 0,
+            totalExpectedBytes: initialExpectedBytes,
+            isRunning: true
+        )
+
+        downloadTask = Task { [weak self] in
+            guard let self else { return }
+            var completed = 0
+            var completedBytes: Int64 = 0
+            var totalExpectedBytes = initialExpectedBytes
+            var failedIDs: [String] = []
+
+            for station in targets {
+                if Task.isCancelled { return }
+                let displayName = self.strings.stationName(for: station)
+                let estimatedForStation = RadioDefaults.estimatedByteSize(for: station)
+                let completedSnapshot = completed
+                let completedBytesSnapshot = completedBytes
+                let totalBytesSnapshot = totalExpectedBytes
+                let failedSnapshot = failedIDs
+                self.downloadProgress = AudioDownloadProgress(
+                    completedCount: completedSnapshot,
+                    totalCount: total,
+                    currentStationName: displayName,
+                    currentStationFraction: 0,
+                    downloadedBytes: completedBytesSnapshot,
+                    totalExpectedBytes: totalBytesSnapshot,
+                    failedStationIDs: failedSnapshot,
+                    isRunning: true
+                )
+
+                do {
+                    let actualBytes = try await Self.downloadStationFile(
+                        station: station,
+                        from: baseURL,
+                        to: targetDir,
+                        session: session
+                    ) { fraction, received, expected in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.downloadTask != nil else { return }
+                            let dynamicTotal = max(
+                                Int64(1),
+                                totalBytesSnapshot - estimatedForStation + (expected > 0 ? expected : estimatedForStation)
+                            )
+                            let liveDownloaded = min(dynamicTotal, completedBytesSnapshot + received)
+                            self.downloadProgress = AudioDownloadProgress(
+                                completedCount: completedSnapshot,
+                                totalCount: total,
+                                currentStationName: displayName,
+                                currentStationFraction: fraction,
+                                downloadedBytes: liveDownloaded,
+                                totalExpectedBytes: dynamicTotal,
+                                failedStationIDs: failedSnapshot,
+                                isRunning: true
+                            )
+                        }
+                    }
+                    completed += 1
+                    completedBytes += actualBytes
+                    totalExpectedBytes = max(completedBytes, totalExpectedBytes - estimatedForStation + actualBytes)
+                    self.reloadLibrary()
+                } catch is CancellationError {
+                    return
+                } catch {
+                    if Task.isCancelled { return }
+                    failedIDs.append(station.id)
+                }
+            }
+
+            guard !Task.isCancelled else { return }
+            self.downloadTask = nil
+            self.downloadProgress = AudioDownloadProgress(
+                completedCount: completed,
+                totalCount: total,
+                currentStationName: nil,
+                currentStationFraction: 1.0,
+                downloadedBytes: completedBytes,
+                totalExpectedBytes: max(completedBytes, totalExpectedBytes),
+                failedStationIDs: failedIDs,
+                isRunning: false,
+                errorMessage: nil
+            )
+        }
+    }
+
+    public func cancelOfflineAudioDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        downloadProgress = nil
+    }
+
+    private nonisolated static func downloadStationFile(
+        station: Station,
+        from baseURL: URL,
+        to destinationDirectory: URL,
+        session: URLSession,
+        onProgress: @Sendable (Double, Int64, Int64) -> Void
+    ) async throws -> Int64 {
+        let candidates = LoadedRadioLibrary.candidateLocalFilenames(for: station)
+        let destination = destinationDirectory.appendingPathComponent(station.audioFile)
+        let tempURL = destinationDirectory.appendingPathComponent("\(station.audioFile).tmp.\(UUID().uuidString)")
+        let fm = FileManager.default
+        defer {
+            if fm.fileExists(atPath: tempURL.path) {
+                try? fm.removeItem(at: tempURL)
+            }
+        }
+
+        var lastError: Error = URLError(.fileDoesNotExist)
+        for (index, filename) in candidates.enumerated() {
+            try Task.checkCancellation()
+            let remoteURL = baseURL.appendingPathComponent(filename)
+            let request = URLRequest(url: remoteURL)
+            let (bytes, response) = try await session.bytes(for: request)
+            if let http = response as? HTTPURLResponse {
+                if http.statusCode == 404 && index < candidates.count - 1 {
+                    continue
+                }
+                guard (200..<300).contains(http.statusCode) else {
+                    lastError = URLError(.badServerResponse)
+                    if index < candidates.count - 1 {
+                        continue
+                    }
+                    throw lastError
+                }
+            }
+
+            if fm.fileExists(atPath: tempURL.path) {
+                try? fm.removeItem(at: tempURL)
+            }
+            fm.createFile(atPath: tempURL.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: tempURL)
+            let expectedLength = response.expectedContentLength
+            var received: Int64 = 0
+            do {
+                var lastReportedStep = -1
+                var buffer = Data()
+                let chunkSize = 65_536
+                buffer.reserveCapacity(chunkSize)
+
+                for try await byte in bytes {
+                    try Task.checkCancellation()
+                    buffer.append(byte)
+                    if buffer.count >= chunkSize {
+                        try handle.write(contentsOf: buffer)
+                        received += Int64(buffer.count)
+                        buffer.removeAll(keepingCapacity: true)
+                        if expectedLength > 0 {
+                            let fraction = min(1.0, Double(received) / Double(expectedLength))
+                            let step = Int((fraction * 50.0).rounded(.down))
+                            if step > lastReportedStep {
+                                lastReportedStep = step
+                                onProgress(fraction, received, expectedLength)
+                            }
+                        } else {
+                            let step = Int(received / 524_288)
+                            if step > lastReportedStep {
+                                lastReportedStep = step
+                                onProgress(0, received, expectedLength)
+                            }
+                        }
+                    }
+                }
+                if !buffer.isEmpty {
+                    try handle.write(contentsOf: buffer)
+                    received += Int64(buffer.count)
+                }
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            try fm.moveItem(at: tempURL, to: destination)
+            onProgress(1.0, received, expectedLength)
+            return received
+        }
+
+        throw lastError
     }
 
     public func tune(to station: Station, fireBurst: Bool = true) {

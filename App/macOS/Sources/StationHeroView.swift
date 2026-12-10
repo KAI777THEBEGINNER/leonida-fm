@@ -154,10 +154,10 @@ struct StationHeroView: View {
         isActivePlaying: Bool,
         strings s: RadioStrings
     ) -> some View {
-        let buttonFont: Font = .callout.weight(.semibold)
-        let buttonHeight: CGFloat = layout.isCompactWidth ? 32 : 36
-        let horizontalPad: CGFloat = layout.isCompactWidth ? 10 : 14
-        let playButtonWidth: CGFloat = layout.isCompactWidth ? 116 : 132
+        let buttonFont: Font = .subheadline.weight(.semibold)
+        let buttonHeight: CGFloat = layout.isCompactWidth ? 26 : 28
+        let horizontalPad: CGFloat = layout.isCompactWidth ? 6 : 10
+        let playButtonWidth: CGFloat = layout.isCompactWidth ? 96 : 108
 
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
@@ -179,7 +179,7 @@ struct StationHeroView: View {
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
                 .tint(.pink)
-                .controlSize(.large)
+                .controlSize(.regular)
 
                 if !station.tracks.isEmpty {
                     Button {
@@ -195,7 +195,7 @@ struct StationHeroView: View {
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
-                    .controlSize(.large)
+                    .controlSize(.regular)
                     .popover(isPresented: $showTracklistPopover, arrowEdge: .bottom) {
                         TracklistSidebarView(controller: controller)
                             .frame(width: 320, height: 420)

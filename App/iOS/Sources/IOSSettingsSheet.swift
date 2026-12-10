@@ -7,10 +7,12 @@ struct IOSSettingsSheet: View {
     @Bindable var controller: RadioPlayerController
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showFolderPicker = false
     @State private var showFontPicker = false
+    @State private var showAudioFilePicker = false
+    @State private var showDownloadChecklist = false
+    @State private var showCustomRemoteURL = false
     @State private var remoteURLInput: String = ""
-    @State private var didCopyFilenames = false
+    @State private var importConfirmationText: String?
 
     private var fontCatalog: HeroFontCatalog { HeroFontCatalog.shared }
 
@@ -42,26 +44,48 @@ struct IOSSettingsSheet: View {
 
                     if controller.heroFontStyle == .pricedown {
                         if fontCatalog.isPricedownInstalled {
-                            Label(s.iosPricedownDetected, systemImage: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.green)
-                        } else {
-                            Text(s.iosPricedownUnavailableNote)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
                             HStack(spacing: 12) {
-                                Button(s.iosImportFontButton) {
+                                Label("Pricedown", systemImage: "textformat")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                HStack(spacing: 4) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                    Text(s.iosDownloadedStatus)
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(.green)
+                            }
+                        } else {
+                            if fontCatalog.isDownloadingPricedown {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text(s.iosDownloadingFontStatus)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Button {
                                     IOSHaptics.lightImpact()
-                                    showFontPicker = true
+                                    Task {
+                                        await fontCatalog.downloadPricedownFont()
+                                    }
+                                } label: {
+                                    Label(s.iosDownloadPricedownButton, systemImage: "arrow.down.circle")
                                 }
-                                .font(.caption)
+                            }
 
-                                Button(s.settingsPricedownRecheckButton) {
-                                    fontCatalog.refreshSystemFonts()
-                                }
-                                .font(.caption)
+                            if let errorText = fontCatalog.pricedownDownloadError {
+                                Text(errorText)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            Button {
+                                IOSHaptics.lightImpact()
+                                showFontPicker = true
+                            } label: {
+                                Label(s.iosImportFontButton, systemImage: "square.and.arrow.down.on.square")
                             }
                         }
                     }
@@ -84,100 +108,164 @@ struct IOSSettingsSheet: View {
                 }
 
                 Section(s.settingsLibrarySection) {
+                    let total = controller.stations.count
+                    let localReady = max(0, total - controller.missingLocalAudioCount)
+                    let isFullLocal = total > 0 && localReady == total
+
                     LabeledContent(s.settingsAudioSourceLabel) {
                         Text(audioSourceStatus(strings: s))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(isFullLocal ? Color.green : Color.secondary)
                             .multilineTextAlignment(.trailing)
                     }
 
-                    LabeledContent(s.settingsLibraryFolderLabel) {
-                        Text(currentFolderPath)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .multilineTextAlignment(.trailing)
-                    }
-
-                    libraryStatus(strings: s)
-
-                    Button {
-                        IOSHaptics.lightImpact()
-                        controller.reloadLibrary()
-                    } label: {
-                        Label(s.reloadLibrary, systemImage: "arrow.clockwise")
-                    }
-
-                    Button {
-                        IOSHaptics.lightImpact()
-                        showFolderPicker = true
-                    } label: {
-                        Label(s.chooseLibraryFolderCTA, systemImage: "folder")
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(s.settingsRemoteAudioLabel)
-                            .font(.subheadline)
-
-                        HStack(spacing: 8) {
-                            TextField(s.settingsRemoteAudioPlaceholder, text: $remoteURLInput)
-                                .textFieldStyle(.roundedBorder)
-                                .keyboardType(.URL)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .submitLabel(.done)
-                                .onSubmit { applyRemoteURL() }
-
-                            Button(s.settingsApplyButton) {
-                                applyRemoteURL()
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(!isRemoteInputDirty)
-
-                            Button(s.settingsClearButton) {
-                                remoteURLInput = ""
-                                controller.applyRemoteAudioBaseURL("")
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(controller.remoteAudioBaseURLString.isEmpty)
-                        }
-
-                        if isRemoteInputInvalid {
-                            Text(s.settingsRemoteAudioInvalidHint)
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(s.settingsRemoteAudioHint)
+                    if let progress = controller.downloadProgress, progress.isRunning {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(
+                                    s.iosDownloadProgressLabel(
+                                        completed: progress.completedCount,
+                                        total: progress.totalCount,
+                                        stationName: progress.currentStationName ?? ""
+                                    )
+                                )
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(1)
+
+                                ProgressView(value: progress.overallFraction)
+
+                                Text(
+                                    s.iosDownloadProgressBytesLabel(
+                                        downloadedText: Self.formatByteCount(progress.downloadedBytes),
+                                        totalText: Self.formatByteCount(progress.totalExpectedBytes),
+                                        percent: progress.percentageInt
+                                    )
+                                )
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            }
+
+                            Button {
+                                IOSHaptics.lightImpact()
+                                controller.cancelOfflineAudioDownload()
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.title3)
+                                    .symbolRenderingMode(.hierarchical)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(s.iosDownloadCancelButton)
                         }
-                    }
-
-                    Text(s.audioNotBundledNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 14) {
-                        Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
-                            copyFilenames()
-                        }
-                        .font(.caption)
-                        .disabled(controller.stations.isEmpty)
-
-                        Spacer()
-
-                        Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
+                    } else if let progress = controller.downloadProgress, !progress.failedStationIDs.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(
+                                s.iosDownloadCompleteSummary(
+                                    downloaded: progress.completedCount,
+                                    failed: progress.failedStationIDs.count
+                                )
+                            )
                             .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                            if controller.effectiveRemoteAudioBaseURL != nil && controller.missingLocalAudioCount > 0 {
+                                Button {
+                                    IOSHaptics.lightImpact()
+                                    showDownloadChecklist = true
+                                } label: {
+                                    Label(
+                                        s.iosDownloadOfflineButton(missingCount: controller.missingLocalAudioCount),
+                                        systemImage: "arrow.down.circle"
+                                    )
+                                }
+                            }
+                        }
+                    } else if isFullLocal {
+                        HStack(spacing: 12) {
+                            Label(s.iosRemoteDownloadRowTitle, systemImage: "arrow.down.circle")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill")
+                                Text(s.iosDownloadedStatus)
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(.green)
+                        }
+                    } else if controller.effectiveRemoteAudioBaseURL != nil && controller.missingLocalAudioCount > 0 {
+                        Button {
+                            IOSHaptics.lightImpact()
+                            showDownloadChecklist = true
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Image(systemName: "arrow.down.circle")
+                                    .foregroundStyle(.tint)
+                                    .frame(width: 22, alignment: .center)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(s.iosDownloadOfflineButton(missingCount: controller.missingLocalAudioCount))
+                                        .foregroundStyle(.tint)
+
+                                    if controller.resolvedRemoteAudioBaseURL == nil {
+                                        Text(s.iosDefaultRemoteDisclaimer)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
                     }
 
-                    Text(s.iosFilesHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        IOSHaptics.lightImpact()
+                        showAudioFilePicker = true
+                    } label: {
+                        Label(s.iosImportAudioFilesButton, systemImage: "square.and.arrow.down.on.square")
+                    }
+
+                    if let importConfirmationText {
+                        Text(importConfirmationText)
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
+
+                    DisclosureGroup(s.settingsCustomRemoteDisclosureTitle, isExpanded: $showCustomRemoteURL) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                TextField(s.settingsRemoteAudioPlaceholder, text: $remoteURLInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .keyboardType(.URL)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.done)
+                                    .onSubmit { applyRemoteURL() }
+
+                                Button(s.settingsApplyButton) {
+                                    applyRemoteURL()
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(!isRemoteInputDirty)
+
+                                Button(s.settingsClearButton) {
+                                    remoteURLInput = ""
+                                    controller.applyRemoteAudioBaseURL("")
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(controller.remoteAudioBaseURLString.isEmpty)
+                            }
+
+                            if isRemoteInputInvalid {
+                                Text(s.settingsRemoteAudioInvalidHint)
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
                 }
             }
             .navigationTitle("Leonida FM")
@@ -189,15 +277,6 @@ struct IOSSettingsSheet: View {
             }
         }
         .fileImporter(
-            isPresented: $showFolderPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            IOSHaptics.lightImpact()
-            controller.selectLibraryFolder(url)
-        }
-        .fileImporter(
             isPresented: $showFontPicker,
             allowedContentTypes: [.font],
             allowsMultipleSelection: false
@@ -206,19 +285,35 @@ struct IOSSettingsSheet: View {
             IOSHaptics.lightImpact()
             _ = fontCatalog.importFontFile(from: url)
         }
+        .fileImporter(
+            isPresented: $showAudioFilePicker,
+            allowedContentTypes: [.mpeg4Audio, .audio],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result else { return }
+            let imported = controller.importLocalAudioFiles(from: urls)
+            if imported > 0 {
+                IOSHaptics.lightImpact()
+                importConfirmationText = s.iosImportedFilesNotice(count: imported)
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    importConfirmationText = nil
+                }
+            }
+        }
         .onAppear {
             fontCatalog.registerBundledFonts()
             fontCatalog.refreshSystemFonts()
             remoteURLInput = controller.remoteAudioBaseURLString
+            showCustomRemoteURL = !controller.remoteAudioBaseURLString.isEmpty
         }
         .onChange(of: controller.remoteAudioBaseURLString) { _, newValue in
             remoteURLInput = newValue
         }
+        .sheet(isPresented: $showDownloadChecklist) {
+            IOSDownloadChecklistSheet(controller: controller)
+        }
         .preferredColorScheme(.dark)
-    }
-
-    private var currentFolderPath: String {
-        controller.library?.directoryURL.path ?? controller.libraryURL.path
     }
 
     private var trimmedRemoteInput: String {
@@ -241,61 +336,173 @@ struct IOSSettingsSheet: View {
         controller.applyRemoteAudioBaseURL(remoteURLInput)
     }
 
+    nonisolated static func formatByteCount(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: max(0, bytes))
+    }
+
     private func audioSourceStatus(strings s: RadioStrings) -> String {
         let total = controller.stations.count
-        let localReady = max(0, total - controller.missingAudioIDs.count)
+        let localReady = max(0, total - controller.missingLocalAudioCount)
 
-        if controller.resolvedRemoteAudioBaseURL != nil {
-            return s.settingsSourceStatusRemote
-        }
-        if total > 0 && localReady > 0 {
+        if total > 0 && localReady == total {
             return s.settingsSourceStatusLocal(ready: localReady, total: total)
+        }
+        if controller.effectiveRemoteAudioBaseURL != nil {
+            return s.settingsSourceStatusLocalAndRemote(localReady: localReady, total: total)
         }
         return s.settingsSourceStatusMetadataOnly
     }
+}
 
-    private func copyFilenames() {
-        let filenames = controller.stations.map(\.audioFile).joined(separator: "\n")
-        guard !filenames.isEmpty else { return }
-        IOSHaptics.lightImpact()
-        UIPasteboard.general.string = filenames
-        didCopyFilenames = true
-        Task {
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
-            didCopyFilenames = false
-        }
+private struct IOSDownloadChecklistSheet: View {
+    @Bindable var controller: RadioPlayerController
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedIDs: Set<String> = []
+
+    private var missingStations: [Station] {
+        controller.stations.filter { !controller.isLocallyDownloaded($0) }
     }
 
-    @ViewBuilder
-    private func libraryStatus(strings s: RadioStrings) -> some View {
-        let total = controller.stations.count
-        let localReady = max(0, total - controller.missingAudioIDs.count)
+    private var selectedStations: [Station] {
+        missingStations.filter { selectedIDs.contains($0.id) }
+    }
 
-        if let error = controller.libraryError {
-            Text(error)
-                .font(.caption)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if total == 0 {
-            Text(s.libraryNotLoadedTitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else if controller.resolvedRemoteAudioBaseURL != nil {
-            Label(s.libraryStatusRemoteStreaming(count: total), systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.green)
-        } else if localReady == total {
-            Label(s.libraryStatusLoaded(count: total), systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.green)
-        } else if localReady > 0 {
-            Label(s.libraryStatusLocalPartial(ready: localReady, total: total), systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
-        } else {
-            Label(s.libraryStatusMetadataOnly, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
+    private var selectedBytes: Int64 {
+        selectedStations.reduce(Int64(0)) { $0 + RadioDefaults.estimatedByteSize(for: $1) }
+    }
+
+    private var allMissingSelected: Bool {
+        !missingStations.isEmpty && missingStations.allSatisfy { selectedIDs.contains($0.id) }
+    }
+
+    private var selectAllBinding: Binding<Bool> {
+        Binding(
+            get: { allMissingSelected },
+            set: { newValue in
+                IOSHaptics.lightImpact()
+                selectedIDs = newValue ? Set(missingStations.map(\.id)) : []
+            }
+        )
+    }
+
+    var body: some View {
+        let s = controller.strings
+
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(isOn: selectAllBinding) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.iosSelectAllButton)
+                            Text(
+                                s.iosSelectedSummary(
+                                    count: selectedStations.count,
+                                    sizeText: IOSSettingsSheet.formatByteCount(selectedBytes)
+                                )
+                            )
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(missingStations.isEmpty)
+                }
+
+                Section {
+                    ForEach(controller.stations) { station in
+                        let isDownloaded = controller.isLocallyDownloaded(station)
+                        let sizeText = IOSSettingsSheet.formatByteCount(RadioDefaults.estimatedByteSize(for: station))
+                        let logo = IOSStationLogoView(
+                            url: controller.logoURL(for: station),
+                            size: 34,
+                            cornerRadius: 8,
+                            monogram: IOSStationMonogram.text(for: station, language: controller.resolvedLanguage)
+                        )
+
+                        if isDownloaded {
+                            HStack(spacing: 12) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(.secondary)
+                                logo
+                                    .opacity(0.5)
+                                Text(s.stationName(for: station))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(sizeText)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Text(s.iosDownloadedStatus)
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                            }
+                        } else {
+                            let isSelected = selectedIDs.contains(station.id)
+                            Button {
+                                IOSHaptics.lightImpact()
+                                var t = Transaction()
+                                t.disablesAnimations = true
+                                withTransaction(t) {
+                                    if isSelected {
+                                        selectedIDs.remove(station.id)
+                                    } else {
+                                        selectedIDs.insert(station.id)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                        .animation(nil, value: isSelected)
+                                        .transaction { $0.animation = nil }
+                                    logo
+                                    Text(s.stationName(for: station))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(sizeText)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(s.iosSelectStationsSheetTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(s.iosCancelButton)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        IOSHaptics.lightImpact()
+                        let chosen = selectedIDs
+                        dismiss()
+                        controller.startOfflineAudioDownload(stationIDs: chosen)
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .disabled(selectedStations.isEmpty)
+                }
+            }
         }
+        .onAppear {
+            selectedIDs = Set(missingStations.map(\.id))
+        }
+        .preferredColorScheme(.dark)
     }
 }

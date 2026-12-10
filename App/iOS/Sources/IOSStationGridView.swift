@@ -15,12 +15,12 @@ struct IOSStationGridView: View {
 
     private var allAudioMissing: Bool {
         !controller.stations.isEmpty
-            && controller.missingAudioIDs.count == controller.stations.count
+            && controller.missingLocalAudioCount == controller.stations.count
             && controller.resolvedRemoteAudioBaseURL == nil
     }
 
     private var hasNoticeBanner: Bool {
-        !controller.stations.isEmpty && (controller.playbackNotice != nil || allAudioMissing)
+        !controller.stations.isEmpty && controller.playbackNotice != nil
     }
 
     private var currentLeadIn: CGFloat {
@@ -48,11 +48,6 @@ struct IOSStationGridView: View {
                     if let notice = controller.playbackNotice {
                         Label(notice, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
-                            .foregroundStyle(.yellow)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if allAudioMissing {
-                        Label(s.noAudioConfiguredBanner, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote.weight(.medium))
                             .foregroundStyle(.yellow)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -84,6 +79,8 @@ struct IOSStationGridView: View {
 
             if controller.libraryError != nil || controller.stations.isEmpty {
                 setupCard(strings: s)
+            } else if allAudioMissing {
+                emptyAudioView(strings: s)
             } else if controller.visibleStations.isEmpty {
                 emptyFilterCard(strings: s)
             } else {
@@ -195,6 +192,36 @@ struct IOSStationGridView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func emptyAudioView(strings s: RadioStrings) -> some View {
+        ContentUnavailableView {
+            Label(s.iosEmptyLibraryTitle, systemImage: "radio")
+        } description: {
+            Text("\(s.iosEmptyAudioHintPrefix)\(Image(systemName: "gearshape"))\(s.iosEmptyAudioHintSuffix)")
+        } actions: {
+            Button {
+                IOSHaptics.lightImpact()
+                onOpenSettings()
+            } label: {
+                Label(s.iosOpenDownloadSettingsCTA, systemImage: "gearshape.fill")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, 24)
+                    .frame(minWidth: 164)
+                    .frame(height: 54)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(.pink).interactive(), in: .capsule)
+            .clipShape(Capsule())
+        }
+        .padding(.top, 96)
+        .padding(.bottom, 28)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

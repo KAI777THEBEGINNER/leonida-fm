@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Bindable var controller: RadioPlayerController
     @State private var remoteURLInput: String = ""
     @State private var showChecklistPopover = false
+    @State private var showCustomRemoteURL = false
     @State private var didCopyFilenames = false
 
     var body: some View {
@@ -71,8 +72,8 @@ struct SettingsView: View {
 
             Section(s.settingsLibrarySection) {
                 let total = controller.stations.count
-                let localReady = max(0, total - controller.missingAudioIDs.count)
-                let isReady = controller.resolvedRemoteAudioBaseURL != nil || (total > 0 && localReady == total)
+                let localReady = max(0, total - controller.missingLocalAudioCount)
+                let isReady = controller.effectiveRemoteAudioBaseURL != nil || (total > 0 && localReady == total)
 
                 LabeledContent(s.settingsAudioSourceLabel) {
                     Text(audioSourceStatus(strings: s))
@@ -112,8 +113,8 @@ struct SettingsView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    LabeledContent(s.settingsRemoteAudioLabel) {
+                DisclosureGroup(s.settingsCustomRemoteDisclosureTitle, isExpanded: $showCustomRemoteURL) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
                             TextField(s.settingsRemoteAudioPlaceholder, text: $remoteURLInput)
                                 .textFieldStyle(.roundedBorder)
@@ -131,46 +132,35 @@ struct SettingsView: View {
                             }
                             .disabled(controller.remoteAudioBaseURLString.isEmpty)
                         }
-                    }
 
-                    if isRemoteInputInvalid {
-                        Text(s.settingsRemoteAudioInvalidHint)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(s.settingsRemoteAudioHint)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if isRemoteInputInvalid {
+                            Text(s.settingsRemoteAudioInvalidHint)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding(.top, 4)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(s.audioNotBundledNote)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 10) {
-                        Button(s.fileChecklistButton(ready: localReady, total: total)) {
-                            showChecklistPopover.toggle()
-                        }
-                        .popover(isPresented: $showChecklistPopover, arrowEdge: .bottom) {
-                            checklistPopover(strings: s)
-                        }
-
-                        Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
-                            copyFilenames()
-                        }
-                        .disabled(controller.stations.isEmpty)
-
-                        Spacer()
-
-                        Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
+                HStack(spacing: 10) {
+                    Button(s.fileChecklistButton(ready: localReady, total: total)) {
+                        showChecklistPopover.toggle()
                     }
-                    .controlSize(.small)
+                    .popover(isPresented: $showChecklistPopover, arrowEdge: .bottom) {
+                        checklistPopover(strings: s)
+                    }
+
+                    Button(didCopyFilenames ? s.copiedConfirmation : s.copyFilenamesButton) {
+                        copyFilenames()
+                    }
+                    .disabled(controller.stations.isEmpty)
+
+                    Spacer()
+
+                    Link(s.setupGuideCTA, destination: RadioLinks.audioSetupGuideURL)
                 }
+                .controlSize(.small)
             }
         }
         .formStyle(.grouped)
@@ -179,6 +169,7 @@ struct SettingsView: View {
         .onAppear {
             fontCatalog.refreshSystemFonts()
             remoteURLInput = controller.remoteAudioBaseURLString
+            showCustomRemoteURL = !controller.remoteAudioBaseURLString.isEmpty
         }
         .onChange(of: controller.remoteAudioBaseURLString) { _, newValue in
             remoteURLInput = newValue
@@ -275,13 +266,13 @@ struct SettingsView: View {
 
     private func audioSourceStatus(strings s: RadioStrings) -> String {
         let total = controller.stations.count
-        let localReady = max(0, total - controller.missingAudioIDs.count)
+        let localReady = max(0, total - controller.missingLocalAudioCount)
 
-        if controller.resolvedRemoteAudioBaseURL != nil {
-            return s.settingsSourceStatusRemote
-        }
-        if total > 0 && localReady > 0 {
+        if total > 0 && localReady == total {
             return s.settingsSourceStatusLocal(ready: localReady, total: total)
+        }
+        if controller.effectiveRemoteAudioBaseURL != nil {
+            return s.settingsSourceStatusLocalAndRemote(localReady: localReady, total: total)
         }
         return s.settingsSourceStatusMetadataOnly
     }

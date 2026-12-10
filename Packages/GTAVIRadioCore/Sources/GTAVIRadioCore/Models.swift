@@ -297,7 +297,87 @@ public struct BroadcastScheduleItem: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct AudioDownloadProgress: Equatable, Sendable {
+    public let completedCount: Int
+    public let totalCount: Int
+    public let currentStationName: String?
+    public let currentStationFraction: Double
+    public let downloadedBytes: Int64
+    public let totalExpectedBytes: Int64
+    public let failedStationIDs: [String]
+    public let isRunning: Bool
+    public let errorMessage: String?
+
+    public var overallFraction: Double {
+        if totalExpectedBytes > 0 {
+            return min(1.0, max(0.0, Double(downloadedBytes) / Double(totalExpectedBytes)))
+        }
+        guard totalCount > 0 else { return 0 }
+        let partial = isRunning ? min(1.0, max(0.0, currentStationFraction)) : 0.0
+        return min(1.0, (Double(completedCount) + partial) / Double(totalCount))
+    }
+
+    public var percentageInt: Int {
+        Int((overallFraction * 100.0).rounded())
+    }
+
+    public init(
+        completedCount: Int,
+        totalCount: Int,
+        currentStationName: String? = nil,
+        currentStationFraction: Double = 0,
+        downloadedBytes: Int64 = 0,
+        totalExpectedBytes: Int64 = 0,
+        failedStationIDs: [String] = [],
+        isRunning: Bool,
+        errorMessage: String? = nil
+    ) {
+        self.completedCount = completedCount
+        self.totalCount = totalCount
+        self.currentStationName = currentStationName
+        self.currentStationFraction = currentStationFraction
+        self.downloadedBytes = downloadedBytes
+        self.totalExpectedBytes = totalExpectedBytes
+        self.failedStationIDs = failedStationIDs
+        self.isRunning = isRunning
+        self.errorMessage = errorMessage
+    }
+}
+
 public enum RadioDefaults {
+    public static let defaultRemoteAudioBaseURL = "https://pub-0e56c64048a64e57bffb923ce7cf2105.r2.dev"
+
+    public static let estimatedStationByteSizes: [String: Int64] = [
+        "flash-fm": 278_423_692,
+        "cocoteo-fm": 100_351_826,
+        "dirty-south-classics": 162_945_551,
+        "back-country-radio": 80_610_526,
+        "afrobank-fm": 135_887_273,
+        "the-chamber-106-6": 107_402_692,
+        "vice-city-fm": 297_546_006,
+        "v-rock": 272_614_328,
+        "emotion-98-3": 163_769_531,
+        "vcrr": 260_490_884,
+        "honey-fm": 280_291_315,
+        "stockyard-fm": 153_510_231,
+        "worldwide-fm": 116_960_177,
+        "circoloco-records-radio": 104_757_981,
+        "kaleidoscope-fm": 85_149_371,
+        "radio-la-ola": 126_987_448,
+        "radio-on-u": 48_599_904,
+        "gloriana-blues-radio": 78_181_368,
+        "leonida-jazz-radio": 174_404_615,
+        "symphony-fm": 133_100_323,
+        "the-vault-radio": 81_106_359,
+        "the-sniper-of-la-perle": 38_605_291,
+        "wktt": 101_985_004,
+        "the-wipe": 194_378_398,
+    ]
+
+    public static func estimatedByteSize(for station: Station) -> Int64 {
+        estimatedStationByteSizes[station.id] ?? max(0, Int64(station.duration * 16_000))
+    }
+
     public static var defaultLibraryPath: String {
         #if os(iOS)
         // On iOS the app's Documents folder is visible in Files → On My iPhone → Leonida FM,
